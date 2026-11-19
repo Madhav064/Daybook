@@ -118,3 +118,54 @@ export class Repo {
   }
 
   // ---- sync --------------------------------------------------------------
+
+  getMeta(key: string): Promise<string | null> {
+    return this.storage.getMeta(key);
+  }
+
+  setMeta(key: string, value: string): Promise<void> {
+    return this.storage.setMeta(key, value);
+  }
+
+  /** Items changed after the given clock stamp (for pushing to the server). */
+  changedSince(stamp: string): Item[] {
+    return [...this.items.values()].filter((i) => i.hlc > stamp);
+  }
+
+  /**
+   * Merge items from elsewhere: the newer stamp wins.
+   * `persist: false` is for changes another window of this app already saved.
+   */
+  merge(incoming: Item[], opts: { persist?: boolean } = {}): number {
+    const persist = opts.persist ?? true;
+    const accepted: Item[] = [];
+    for (const item of incoming) {
+      this.hlc.observe(item.hlc);
+      const cur = this.items.get(item.id);
+      if (!cur || item.hlc > cur.hlc) accepted.push(item);
+    }
+    if (accepted.length) this.write(accepted, { persist, broadcast: persist, source: 'remote' });
+    return accepted.length;
+  }
+
+  /** Called after every change saved here. `source` says whether it was made on this device. */
+  onWrite?: (items: Item[], source: 'local' | 'remote') => void;
+
+  private write(
+    items: Item[],
+    opts: { persist: boolean; broadcast: boolean; source?: 'local' | 'remote' } = { persist: true, broadcast: true },
+  ): void {
+    for (const i of items) this.items.set(i.id, i);
+    this.emit();
+    if (!opts.persist) return;
+    void this.storage
+      .saveItems(items)
+      .then(() => opts.broadcast && this.onWrite?.(items, opts.source ?? 'local'))
+      .catch((e) => console.error('save failed', e));
+  }
+
+  private emit(): void {
+    this.version++;
+    for (const fn of this.listeners) fn();
+  }
+}
