@@ -54,3 +54,53 @@ describe('recurrence', () => {
     const it = base({ start: '2000-01-01T08:00', end: '2000-01-01T08:30', rrule: { freq: 'daily', interval: 1 } });
     expect(dates([it], '2026-03-10', '2026-03-12')).toEqual(['2026-03-10', '2026-03-11']);
   });
+
+  it('multi-day all-day event overlaps later days', () => {
+    const it = base({ allDay: true, start: '2026-01-05', end: '2026-01-08' });
+    expect(dates([it], '2026-01-07', '2026-01-08')).toEqual(['2026-01-05']);
+  });
+});
+
+describe('reminders', () => {
+  it('fires lead-time reminders inside the window only', () => {
+    const it = base({ start: '2026-01-05T09:00', end: '2026-01-05T10:00', reminders: [10, 0] });
+    const ids = (from: string, to: string) =>
+      dueReminders([it], parseLocal(from), parseLocal(to)).map((r) => r.minutesBefore);
+    expect(ids('2026-01-05T08:45', '2026-01-05T08:55')).toEqual([10]);
+    expect(ids('2026-01-05T08:50', '2026-01-05T09:00')).toEqual([0]);
+    expect(ids('2026-01-05T09:00', '2026-01-05T09:30')).toEqual([]);
+  });
+
+  it('skips completed tasks', () => {
+    const t = base({ kind: 'task', start: '2026-01-05T09:00', end: '2026-01-05T09:00', reminders: [0], done: true });
+    expect(dueReminders([t], parseLocal('2026-01-05T08:00'), parseLocal('2026-01-05T10:00'))).toEqual([]);
+  });
+});
+
+class MemStore implements StorageAdapter {
+  items = new Map<string, Item>();
+  meta = new Map<string, string>();
+  async loadItems() { return [...this.items.values()]; }
+  async saveItems(items: Item[]) { items.forEach((i) => this.items.set(i.id, i)); }
+  async getMeta(k: string) { return this.meta.get(k) ?? null; }
+  async setMeta(k: string, v: string) { this.meta.set(k, v); }
+}
+
+describe('repo sync', () => {
+  it('newer edit wins in both directions', async () => {
+    const a = new Repo(new MemStore());
+    const b = new Repo(new MemStore());
+    await a.init();
+    await b.init();
+
+    const item = a.create({ kind: 'event', title: 'Gym', start: toDateKey(new Date()) + 'T18:00' });
+    b.merge(a.changedSince(''));
+    expect(b.get(item.id)?.title).toBe('Gym');
+
+    a.update(item.id, { title: 'Gym (legs)' });
+    await new Promise((r) => setTimeout(r, 2));
+    b.update(item.id, { title: 'Gym (back)' }); // later edit
+    a.merge(b.changedSince(''));
+    b.merge(a.changedSince(''));
+    expect(a.get(item.id)?.title).toBe('Gym (back)');
+    expect(b.get(item.id)?.title).toBe('Gym (back)');
