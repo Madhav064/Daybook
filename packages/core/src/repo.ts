@@ -66,3 +66,55 @@ export class Repo {
 
   /** Changes every time data changes; handy for React's useSyncExternalStore. */
   getVersion = () => this.version;
+
+  subscribe = (fn: Listener) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  // ---- writing -----------------------------------------------------------
+
+  create(fields: Partial<Item> & Pick<Item, 'kind' | 'title' | 'start'>): Item {
+    const item: Item = {
+      id: newId(),
+      calendarId: this.calendars[0].id,
+      end: fields.start,
+      allDay: false,
+      tz: localTimeZone(),
+      // Default: 2 minutes before; all-day tasks remind at 9:00 on the day.
+      reminders: fields.kind === 'task' && fields.allDay ? [0] : [DEFAULT_LEAD_MIN],
+      createdAt: toWallClock(new Date()),
+      deleted: false,
+      ...fields,
+      hlc: this.hlc.now(),
+    };
+    if (item.kind === 'task' && item.done == null) item.done = false;
+    this.write([item]);
+    return item;
+  }
+
+  update(id: string, patch: Partial<Item>): Item | undefined {
+    const cur = this.items.get(id);
+    if (!cur) return;
+    const next: Item = { ...cur, ...patch, id, hlc: this.hlc.now() };
+    this.write([next]);
+    return next;
+  }
+
+  remove(id: string): void {
+    this.update(id, { deleted: true });
+  }
+
+  /** Remove a single occurrence of a recurring item. */
+  skipOccurrence(id: string, date: string): void {
+    const cur = this.items.get(id);
+    if (!cur) return;
+    this.update(id, { exdates: [...new Set([...(cur.exdates ?? []), date])] });
+  }
+
+  toggleDone(id: string): void {
+    const cur = this.items.get(id);
+    if (cur?.kind === 'task') this.update(id, { done: !cur.done });
+  }
+
+  // ---- sync --------------------------------------------------------------
