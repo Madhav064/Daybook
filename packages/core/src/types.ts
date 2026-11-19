@@ -49,3 +49,36 @@ export interface Item {
 
   /** Tasks only. */
   done?: boolean;
+
+  createdAt: string;
+  hlc: string;
+  deleted: boolean;
+}
+
+export interface Calendar {
+  id: string;
+  name: string;
+  color: string;
+}
+
+/** One concrete appearance of an item on the calendar. */
+export interface Occurrence {
+  item: Item;
+  /** Unique per occurrence: `${item.id}@${date}`. */
+  key: string;
+  /** Date the occurrence starts on, "YYYY-MM-DD". */
+  date: string;
+  start: Date;
+  end: Date;
+  allDay: boolean;
+}
+
+/** Default reminder: this many minutes before an event or timed task. */
+export const DEFAULT_LEAD_MIN = 2;
+
+export const DEFAULT_CALENDARS: Calendar[] = [
+  { id: 'personal', name: 'Personal', color: '#C2410C' },
+  { id: 'work', name: 'Work', color: '#1D4ED8' },
+  { id: 'health', name: 'Health', color: '#15803D' },
+  { id: 'study', name: 'Study', color: '#7E22CE' },
+];
