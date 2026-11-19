@@ -1,0 +1,14 @@
+{
+  "name": "daybook",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/desktop",
+    "server"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @daybook/desktop",
+    "test": "npm test -w @daybook/core",
+    "tauri": "npm run tauri -w @daybook/desktop"
+  }
+}

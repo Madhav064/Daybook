@@ -1,0 +1,38 @@
+# Dependencies and build output
+node_modules
+dist
+target
+.expo
+web-build
+
+# Generated native projects (recreated from app.json by `expo prebuild`)
+apps/mobile/android
+apps/mobile/ios
+
+# Tauri generated schemas
+apps/desktop/src-tauri/gen
+
+# Local secrets and machine-specific settings
+.env
+.env.*
+.dev.vars
+.wrangler
+local.properties
+SYNC-SETUP-CODE.txt
+CLAUDE-CONNECTOR-URL.txt
+
+# Built apps
+*.apk
+*.aab
+*.exe
+*.msi
+
+# Leftovers from the Expo project template (not part of Daybook)
+apps/mobile/.claude
+apps/mobile/AGENTS.md
+apps/mobile/LICENSE
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
