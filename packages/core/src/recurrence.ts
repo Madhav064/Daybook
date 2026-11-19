@@ -88,3 +88,46 @@ function* iterate(base: Date, rule: Recurrence, from: Date, to: Date): Generator
     }
     return;
   }
+
+  const first = rule.freq === 'daily' ? skipPeriods(1) : 0;
+  for (let i = first; i < first + MAX_ITERATIONS; i++) {
+    let occ: Date;
+    if (rule.freq === 'daily') occ = atBaseTime(addDays(startOfDay(base), i * interval));
+    else if (rule.freq === 'monthly') occ = addMonths(base, i * interval);
+    else occ = addMonths(base, i * interval * 12);
+    if (occ >= limit || done()) return;
+    produced++;
+    yield occ;
+  }
+}
+
+export function compareOccurrences(a: Occurrence, b: Occurrence): number {
+  if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+  const t = a.start.getTime() - b.start.getTime();
+  if (t !== 0) return t;
+  return a.item.title.localeCompare(b.item.title);
+}
+
+/** Human summary, e.g. "Every 2 weeks on Mon, Wed". */
+export function describeRecurrence(rule: Recurrence | null | undefined, start?: Date): string {
+  if (!rule) return 'Does not repeat';
+  const n = Math.max(1, rule.interval || 1);
+  const unit = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }[rule.freq];
+  let s = n === 1 ? `Every ${unit}` : `Every ${n} ${unit}s`;
+  if (rule.freq === 'weekly' && rule.byWeekday?.length) {
+    const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const sorted = [...rule.byWeekday].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+    s += ` on ${sorted.map((d) => names[d]).join(', ')}`;
+  } else if (rule.freq === 'monthly' && start) {
+    s += ` on day ${start.getDate()}`;
+  }
+  if (rule.until) s += `, until ${rule.until}`;
+  if (rule.count) s += `, ${rule.count} times`;
+  return s;
+}
+
+/** Number of whole days an occurrence spans (1 for single-day). */
+export function spanDays(o: Occurrence): number {
+  if (!o.allDay) return Math.max(1, diffDays(o.start, new Date(o.end.getTime() - 1)) + 1);
+  return Math.max(1, diffDays(o.start, o.end));
+}
