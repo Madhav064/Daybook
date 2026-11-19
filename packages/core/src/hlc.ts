@@ -31,3 +31,20 @@ export class Hlc {
     }
   }
 }
+
+function format(ms: number, counter: number, device: string): string {
+  return `${String(ms).padStart(16, '0')}-${String(counter).padStart(4, '0')}-${device}`;
+}
+
+function parse(stamp: string): { ms: number; counter: number } {
+  const [ms, counter] = stamp.split('-');
+  return { ms: Number(ms), counter: Number(counter) };
+}
+
+export function newId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
