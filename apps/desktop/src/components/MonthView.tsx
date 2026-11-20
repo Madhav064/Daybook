@@ -68,3 +68,32 @@ export function MonthView({ cursor, hidden, onOpen, onNew, onShowDay }: Props) {
     </div>
   );
 }
+
+function MonthItem({ occ, onOpen }: { occ: Occurrence; onOpen: (id: string, date: string) => void }) {
+  const cal = repo.calendar(occ.item.calendarId);
+  const style = { '--c': cal.color } as React.CSSProperties;
+  const open = () => onOpen(occ.item.id, occ.date);
+
+  if (occ.item.kind === 'task') {
+    return (
+      <div className={`m-item is-task ${occ.item.done ? 'is-done' : ''}`} style={style} onClick={open} role="button" tabIndex={0}>
+        <Check checked={!!occ.item.done} onChange={() => repo.toggleDone(occ.item.id)} color={cal.color} />
+        <span className="m-title">{occ.item.title}</span>
+      </div>
+    );
+  }
+  if (occ.allDay) {
+    return (
+      <div className="m-item is-allday" style={style} onClick={open} role="button" tabIndex={0}>
+        <span className="m-title">{occ.item.title || 'Untitled'}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="m-item is-timed" style={style} onClick={open} role="button" tabIndex={0}>
+      <span className="m-dot" />
+      <span className="m-title">{occ.item.title || 'Untitled'}</span>
+      <span className="m-time">{fmtTime(occ.start)}</span>
+    </div>
+  );
+}
