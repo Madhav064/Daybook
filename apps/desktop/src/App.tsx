@@ -74,3 +74,102 @@ export function App() {
       [newEvent],
     ),
   );
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (editor || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (t.closest('input, textarea, select, [contenteditable]')) return;
+      const k = e.key.toLowerCase();
+      if (k === 'arrowleft' || k === 'j') step(-1);
+      else if (k === 'arrowright' || k === 'k') step(1);
+      else if (k === 't') setCursor(startOfDay(new Date()));
+      else if (k === 'd') setView('day');
+      else if (k === 'w') setView('week');
+      else if (k === 'm') setView('month');
+      else if (k === 'n' || k === 'c') newEvent();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editor, step, newEvent]);
+
+  const days =
+    view === 'day'
+      ? [cursor]
+      : Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(cursor), i));
+
+  // Title: the month(s) on screen
+  const first = view === 'month' ? cursor : days[0];
+  const last = view === 'month' ? cursor : days[days.length - 1];
+  const sameMonth = first.getMonth() === last.getMonth();
+  const title = sameMonth
+    ? fmtMonth(first)
+    : `${fmtMonth(first).slice(0, 3)} – ${fmtMonth(last).slice(0, 3)}`;
+
+  const isCurrent =
+    view === 'month'
+      ? startOfMonth(new Date()).getTime() === startOfMonth(cursor).getTime()
+      : days.some((d) => toDateKey(d) === toDateKey(new Date()));
+
+  const toggleCalendar = (id: string) =>
+    setHidden((h) => {
+      const n = new Set(h);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+
+  return (
+    <div className="app">
+      <Sidebar
+        cursor={cursor}
+        onPick={(d) => setCursor(d)}
+        hidden={hidden}
+        onToggleCalendar={toggleCalendar}
+        onOpen={(id, date) => setEditor({ mode: 'edit', id, date })}
+      />
+
+      <main className="main">
+        <header className="toolbar">
+          <div className="toolbar-left">
+            <h1 className="title">
+              {title} <span className="title-year">{last.getFullYear()}</span>
+            </h1>
+          </div>
+          <div className="toolbar-right">
+            <div className="nav">
+              <button className="icon-btn" onClick={() => step(-1)} aria-label="Previous" title="Previous (←)">
+                <Chevron dir="left" />
+              </button>
+              <button
+                className={`btn-ghost ${isCurrent ? 'is-muted' : ''}`}
+                onClick={() => setCursor(startOfDay(new Date()))}
+                title="Today (T)"
+              >
+                Today
+              </button>
+              <button className="icon-btn" onClick={() => step(1)} aria-label="Next" title="Next (→)">
+                <Chevron dir="right" />
+              </button>
+            </div>
+            <div className="segmented" role="tablist">
+              {(['day', 'week', 'month'] as View[]).map((v) => (
+                <button
+                  key={v}
+                  role="tab"
+                  aria-selected={view === v}
+                  className={view === v ? 'is-active' : ''}
+                  onClick={() => setView(v)}
+                  title={`${v[0].toUpperCase()}${v.slice(1)} (${v[0].toUpperCase()})`}
+                >
+                  {v[0].toUpperCase() + v.slice(1)}
+                </button>
+              ))}
+            </div>
+            <button className="btn-primary" onClick={() => newEvent()} title="New event (N)">
+              <Plus /> New
+            </button>
+          </div>
+        </header>
