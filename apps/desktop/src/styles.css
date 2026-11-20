@@ -1,0 +1,85 @@
+/* ------------------------------------------------------------------------
+   Daybook — quiet, paper-like, one accent colour.
+   ------------------------------------------------------------------------ */
+
+:root {
+  --bg: #f8f7f4;
+  --surface: #fdfcfa;
+  --sunken: #f1efea;
+  --ink: #1b1a17;
+  --ink-2: #5d5a53;
+  --ink-3: #9a968d;
+  --line: #e9e6df;
+  --line-2: #dcd8cf;
+  --accent: #c2410c;
+  --accent-ink: #fff;
+  --hover: rgba(27, 26, 23, 0.045);
+  --shadow: 0 1px 2px rgba(27, 26, 23, 0.04), 0 8px 24px rgba(27, 26, 23, 0.08), 0 24px 64px rgba(27, 26, 23, 0.1);
+  --event-mix: 13%;
+  --event-ink-mix: 62%;
+
+  --font: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --serif: 'Instrument Serif', ui-serif, Georgia, serif;
+  --r: 8px;
+
+  color-scheme: light;
+}
+
+/* Theme is set on <html data-theme="light|dark"> by theme.ts (System follows Windows). */
+:root[data-theme='dark'] {
+    --bg: #131312;
+    --surface: #191917;
+    --sunken: #1f1f1d;
+    --ink: #ecebe6;
+    --ink-2: #a8a59d;
+    --ink-3: #6f6c66;
+    --line: #262624;
+    --line-2: #34332f;
+    --accent: #ea6a35;
+    --accent-ink: #160c06;
+    --hover: rgba(236, 235, 230, 0.05);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 40px rgba(0, 0, 0, 0.45);
+    --event-mix: 24%;
+    --event-ink-mix: 38%;
+    color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; }
+
+body {
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01', 'tnum';
+  user-select: none;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 1px; border-radius: 4px; }
+.muted { color: var(--ink-3); }
+
+/* ---- layout ------------------------------------------------------------ */
+
+.app { display: grid; grid-template-columns: 252px 1fr; height: 100%; }
+
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); border-left: 1px solid var(--line); }
+
+/* ---- buttons ----------------------------------------------------------- */
+
+.icon-btn {
+  display: inline-grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 6px; color: var(--ink-2);
+  transition: background 0.12s, color 0.12s;
+}
+.icon-btn:hover { background: var(--hover); color: var(--ink); }
+.icon-btn.sm { width: 24px; height: 24px; }
+
+.btn-ghost { height: 30px; padding: 0 12px; border-radius: 6px; font-weight: 500; color: var(--ink); transition: background 0.12s; }
+.btn-ghost:hover { background: var(--hover); }
+.btn-ghost.is-muted { color: var(--ink-3); }
