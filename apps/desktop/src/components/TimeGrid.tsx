@@ -92,3 +92,101 @@ export function TimeGrid({ days, hidden, onOpen, onNew, onShowDay }: Props) {
     </div>
   );
 }
+
+function DayColumn({
+  day,
+  occs,
+  now,
+  onOpen,
+  onNew,
+}: {
+  day: Date;
+  occs: Occurrence[];
+  now: Date | null;
+  onOpen: (id: string, date: string) => void;
+  onNew: (start: Date, end: Date) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<{ a: number; b: number } | null>(null);
+  const dayEnd = addDays(day, 1);
+
+  // Timed occurrences touching this day, clipped to it.
+  const mine = occs
+    .filter((o) => o.start < dayEnd && o.end > day)
+    .map((o) => ({
+      occ: o,
+      top: Math.max(0, (o.start.getTime() - day.getTime()) / 60_000),
+      bottom: Math.min(1440, (o.end.getTime() - day.getTime()) / 60_000),
+    }));
+  const placed = layout(mine);
+
+  const minuteAt = (clientY: number) => {
+    const rect = ref.current!.getBoundingClientRect();
+    const m = ((clientY - rect.top) / HOUR) * 60;
+    return Math.max(0, Math.min(1440, Math.floor(m / SNAP) * SNAP));
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.event')) return;
+    const a = minuteAt(e.clientY);
+    setDrag({ a, b: a });
+    const move = (ev: PointerEvent) => setDrag({ a, b: minuteAt(ev.clientY) });
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setDrag(null);
+      let s = a;
+      let t = minuteAt(ev.clientY);
+      if (t < s) [s, t] = [t, s];
+      if (t - s < SNAP) {
+        // Plain click: one hour starting at the half hour clicked.
+        s = Math.floor(s / 30) * 30;
+        t = Math.min(1440, s + 60);
+      }
+      onNew(addMinutes(day, s), addMinutes(day, t));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  return (
+    <div className="tg-col" ref={ref} onPointerDown={onPointerDown}>
+      {placed.map(({ occ, top, bottom, col, cols }) => {
+        const height = Math.max(20, ((bottom - top) / 60) * HOUR - 2);
+        const cal = repo.calendar(occ.item.calendarId);
+        const compact = height < 38;
+        return (
+          <button
+            key={occ.key}
+            className={`event ${compact ? 'is-compact' : ''} ${occ.end < new Date() ? 'is-past' : ''}`}
+            style={
+              {
+                '--c': cal.color,
+                top: (top / 60) * HOUR + 1,
+                height,
+                left: `calc(${(col / cols) * 100}% + 2px)`,
+                width: `calc(${(1 / cols) * 100}% - 4px)`,
+              } as React.CSSProperties
+            }
+            onClick={() => onOpen(occ.item.id, occ.date)}
+          >
+            <span className="event-title">{occ.item.title || 'Untitled'}</span>
+            <span className="event-time">
+              {fmtTime(occ.start)}
+              {!compact && ` – ${fmtTime(occ.end)}`}
+            </span>
+          </button>
+        );
+      })}
+
+      {drag && drag.a !== drag.b && (
+        <div
+          className="drag-preview"
+          style={{
+            top: (Math.min(drag.a, drag.b) / 60) * HOUR,
+            height: (Math.abs(drag.b - drag.a) / 60) * HOUR,
+          }}
+        >
+          {fmtTime(addMinutes(day, Math.min(drag.a, drag.b)))} – {fmtTime(addMinutes(day, Math.max(drag.a, drag.b)))}
+        </div>
+      )}
