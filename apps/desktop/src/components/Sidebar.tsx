@@ -196,3 +196,86 @@ function Tasks({ onOpen }: { onOpen: (id: string, date: string) => void }) {
   const tasks = repo.all().filter((i) => i.kind === 'task');
   const open = tasks.filter((t) => !t.done).sort((a, b) => a.start.localeCompare(b.start));
   const done = tasks.filter((t) => t.done);
+
+  const add = () => {
+    const title = draft.trim();
+    if (!title) return;
+    repo.create({ kind: 'task', title, start: today, end: today, allDay: true });
+    setDraft('');
+  };
+
+  return (
+    <section className="side-section tasks">
+      <h2 className="side-heading">
+        Tasks {open.length > 0 && <span className="count">{open.length}</span>}
+      </h2>
+      <input
+        className="task-input"
+        placeholder="Add a task for today…"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && add()}
+      />
+      <ul className="task-list">
+        {open.map((t) => (
+          <TaskRow key={t.id} task={t} today={today} onOpen={onOpen} />
+        ))}
+      </ul>
+      {done.length > 0 && (
+        <>
+          <button className="link-btn" onClick={() => setShowDone(!showDone)}>
+            {showDone ? 'Hide' : 'Show'} completed ({done.length})
+          </button>
+          {showDone && (
+            <ul className="task-list is-done">
+              {done.map((t) => (
+                <TaskRow key={t.id} task={t} today={today} onOpen={onOpen} />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function TaskRow({ task, today, onOpen }: { task: Item; today: string; onOpen: (id: string, date: string) => void }) {
+  const date = task.start.slice(0, 10);
+  const overdue = !task.done && date < today;
+  const d = parseLocal(task.start);
+  const label =
+    date === today
+      ? task.allDay ? 'Today' : fmtTime(d)
+      : date === toDateKey(addDays(new Date(), 1))
+        ? 'Tomorrow'
+        : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return (
+    <li className={`task-row ${task.done ? 'is-done' : ''}`}>
+      <Check checked={!!task.done} onChange={() => repo.toggleDone(task.id)} color={repo.calendar(task.calendarId).color} />
+      <button className="task-title" onClick={() => onOpen(task.id, date)}>
+        {task.title}
+      </button>
+      <span className={`task-due ${overdue ? 'is-overdue' : ''}`}>{label}</span>
+    </li>
+  );
+}
+
+export function Check({ checked, onChange, color }: { checked: boolean; onChange: () => void; color: string }) {
+  return (
+    <button
+      className={`check ${checked ? 'is-checked' : ''}`}
+      style={{ '--c': color } as React.CSSProperties}
+      onClick={(e) => {
+        e.stopPropagation();
+        onChange();
+      }}
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={checked ? 'Mark not done' : 'Mark done'}
+    >
+      <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden>
+        <path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+}
