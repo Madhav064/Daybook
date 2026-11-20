@@ -35,3 +35,25 @@ async function show(r: DueReminder): Promise<void> {
     new Notification(item.title || 'Untitled', { body, tag: r.id });
   }
 }
+
+/**
+ * Checks every few seconds for reminders that came due since the last check.
+ * Runs while the app is open (the desktop app keeps running in the tray).
+ */
+export function startReminderLoop(): () => void {
+  let granted = false;
+  void ensurePermission().then((g) => (granted = g));
+
+  const tick = () => {
+    const now = new Date();
+    const stored = Number(localStorage.getItem(LAST_CHECK_KEY));
+    const from = new Date(Math.max(stored || 0, now.getTime() - CATCH_UP_MS));
+    localStorage.setItem(LAST_CHECK_KEY, String(now.getTime()));
+    if (!granted) return;
+    for (const r of dueReminders(repo.all(), from, now)) void show(r);
+  };
+
+  tick();
+  const id = window.setInterval(tick, CHECK_EVERY_MS);
+  return () => window.clearInterval(id);
+}
