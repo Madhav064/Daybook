@@ -173,3 +173,55 @@ export function App() {
             </button>
           </div>
         </header>
+
+        {view === 'month' ? (
+          <MonthView
+            cursor={cursor}
+            hidden={hidden}
+            onOpen={(id, date) => setEditor({ mode: 'edit', id, date })}
+            onNew={(d) => newEvent(d, undefined, true)}
+            onShowDay={(d) => {
+              setCursor(d);
+              setView('day');
+            }}
+          />
+        ) : (
+          <TimeGrid
+            days={days}
+            hidden={hidden}
+            onOpen={(id, date) => setEditor({ mode: 'edit', id, date })}
+            onNew={newEvent}
+            onShowDay={(d) => {
+              setCursor(d);
+              setView('day');
+            }}
+          />
+        )}
+      </main>
+
+      {editor && <Editor state={editor} onClose={() => setEditor(null)} />}
+    </div>
+  );
+}
+
+export function Chevron({ dir }: { dir: 'left' | 'right' }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <path
+        d={dir === 'left' ? 'M10 3.5 5.5 8l4.5 4.5' : 'M6 3.5 10.5 8 6 12.5'}
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function Plus() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+      <path d="M7 2.5v9M2.5 7h9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
