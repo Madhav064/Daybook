@@ -20,3 +20,20 @@ repo.onWrite = emitWrite;
 export function useRepo(): number {
   return useSyncExternalStore(repo.subscribe, repo.getVersion);
 }
+
+// ---- formatting ----------------------------------------------------------
+
+const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+
+export const fmtTime = (d: Date) => {
+  const s = timeFmt.format(d);
+  // "9:00 AM" → "9 AM" (12-hour locales only; "10:00" stays as is in 24-hour ones)
+  return (/[ap]\.?\s?m/i.test(s) ? s.replace(':00', '') : s).replace(' ', ' ');
+};
+/** Hour labels: "9 AM" in 12-hour locales, "09:00" in 24-hour ones. */
+export const fmtHour = (d: Date) => fmtTime(d);
+export const fmtMonth = (d: Date) => d.toLocaleDateString(undefined, { month: 'long' });
+export const fmtWeekday = (d: Date, style: 'short' | 'long' = 'short') =>
+  d.toLocaleDateString(undefined, { weekday: style });
+export const fmtLongDate = (d: Date) =>
+  d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
