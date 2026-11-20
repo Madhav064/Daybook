@@ -190,3 +190,66 @@ function DayColumn({
           {fmtTime(addMinutes(day, Math.min(drag.a, drag.b)))} – {fmtTime(addMinutes(day, Math.max(drag.a, drag.b)))}
         </div>
       )}
+
+      {now && (
+        <div className="now-line" style={{ top: ((now.getHours() * 60 + now.getMinutes()) / 60) * HOUR }} />
+      )}
+    </div>
+  );
+}
+
+function Chip({ occ, onOpen }: { occ: Occurrence; onOpen: (id: string, date: string) => void }) {
+  const cal = repo.calendar(occ.item.calendarId);
+  const isTask = occ.item.kind === 'task';
+  return (
+    <div
+      className={`chip ${isTask ? 'is-task' : ''} ${occ.item.done ? 'is-done' : ''}`}
+      style={{ '--c': cal.color } as React.CSSProperties}
+      onClick={() => onOpen(occ.item.id, occ.date)}
+      role="button"
+      tabIndex={0}
+    >
+      {isTask && <Check checked={!!occ.item.done} onChange={() => repo.toggleDone(occ.item.id)} color={cal.color} />}
+      <span className="chip-title">{occ.item.title || 'Untitled'}</span>
+      {isTask && !occ.allDay && <span className="chip-time">{fmtTime(occ.start)}</span>}
+    </div>
+  );
+}
+
+/** Side-by-side columns for overlapping events. */
+function layout<T extends { top: number; bottom: number }>(list: T[]) {
+  const sorted = [...list].sort((a, b) => a.top - b.top || b.bottom - a.bottom);
+  const out: (T & { col: number; cols: number })[] = [];
+  let cluster: (T & { col: number; cols: number })[] = [];
+  let colEnds: number[] = [];
+  let clusterEnd = -1;
+
+  const flush = () => {
+    for (const p of cluster) p.cols = colEnds.length;
+    out.push(...cluster);
+    cluster = [];
+    colEnds = [];
+  };
+
+  for (const ev of sorted) {
+    if (ev.top >= clusterEnd) flush();
+    let col = colEnds.findIndex((end) => end <= ev.top);
+    if (col === -1) {
+      col = colEnds.length;
+      colEnds.push(ev.bottom);
+    } else colEnds[col] = ev.bottom;
+    cluster.push({ ...ev, col, cols: 1 });
+    clusterEnd = Math.max(clusterEnd, ev.bottom);
+  }
+  flush();
+  return out;
+}
+
+function useNow(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
