@@ -155,3 +155,63 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
 }
 .check:hover { background: color-mix(in srgb, var(--c) 15%, transparent); }
 .check.is-checked { background: var(--c); border-color: var(--c); color: #fff; }
+
+.cal-list { list-style: none; margin: 0; padding: 0; }
+.cal-row { display: flex; align-items: center; gap: 9px; padding: 5px 4px; border-radius: 6px; cursor: pointer; }
+.cal-row:hover { background: var(--hover); }
+.cal-row input { position: absolute; opacity: 0; pointer-events: none; }
+.cal-swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--c); transition: opacity 0.12s; flex: none; }
+.cal-row input:not(:checked) ~ .cal-swatch { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+.cal-row:has(input:not(:checked)) { color: var(--ink-3); }
+
+/* ---- toolbar ----------------------------------------------------------- */
+
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px 12px 22px; }
+.title { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 32px; line-height: 1; letter-spacing: -0.01em; }
+.title-year { color: var(--ink-3); }
+.toolbar-right { display: flex; align-items: center; gap: 12px; }
+.nav { display: flex; align-items: center; gap: 2px; }
+
+/* ---- time grid (day & week) -------------------------------------------- */
+
+.timegrid { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+
+.tg-head, .tg-allday, .tg-body { display: grid; }
+.tg-head { border-bottom: 1px solid var(--line); padding-right: var(--sbw, 0px); }
+.tg-day-head { display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 6px 0 10px; color: var(--ink-2); border-radius: 0; }
+.timegrid.is-day .tg-day-head { justify-content: flex-start; padding-left: 12px; }
+.tg-dow { font-size: 12px; font-weight: 500; }
+.tg-date { display: inline-grid; place-items: center; min-width: 28px; height: 28px; border-radius: 14px; font-size: 17px; font-weight: 500; color: var(--ink); letter-spacing: -0.02em; }
+.tg-day-head:hover .tg-date { background: var(--hover); }
+.tg-day-head.is-today .tg-dow { color: var(--accent); }
+.tg-day-head.is-today .tg-date { background: var(--accent); color: var(--accent-ink); }
+
+.tg-allday { border-bottom: 1px solid var(--line); min-height: 30px; }
+.tg-gutter-label { font-size: 10.5px; color: var(--ink-3); text-align: right; padding: 8px 8px 0 0; }
+.tg-allday-cell { display: flex; flex-direction: column; gap: 2px; padding: 3px 3px; border-left: 1px solid var(--line); min-width: 0; }
+
+.chip {
+  display: flex; align-items: center; gap: 6px; min-width: 0; height: 22px; padding: 0 7px;
+  border-radius: 5px; font-size: 12px; font-weight: 500; cursor: pointer;
+  background: color-mix(in srgb, var(--c) var(--event-mix), var(--surface));
+  color: color-mix(in srgb, var(--c) var(--event-ink-mix), var(--ink));
+}
+.chip.is-task { background: transparent; color: var(--ink); padding-left: 4px; }
+.chip.is-task:hover { background: var(--hover); }
+.chip.is-done .chip-title { color: var(--ink-3); text-decoration: line-through; }
+.chip-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-time { font-size: 11px; color: var(--ink-3); font-weight: 400; }
+
+.tg-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; scrollbar-gutter: stable; }
+.tg-head, .tg-allday { scrollbar-gutter: stable; overflow-y: hidden; }
+.tg-body { position: relative; }
+
+.tg-gutter { position: relative; }
+.tg-hour { position: absolute; right: 8px; transform: translateY(-50%); font-size: 10.5px; color: var(--ink-3); white-space: nowrap; }
+
+.tg-col {
+  position: relative; border-left: 1px solid var(--line); cursor: default;
+  background-image: linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+  background-size: 100% 52px;
+  background-position: 0 -1px;
+}
