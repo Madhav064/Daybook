@@ -151,3 +151,140 @@ export function Editor({ state, onClose }: { state: EditorState; onClose: () => 
             </svg>
           </button>
         </div>
+
+        <input
+          ref={titleRef}
+          className="editor-title"
+          placeholder={kind === 'event' ? 'Add title' : 'What needs doing?'}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && !e.ctrlKey && save()}
+        />
+
+        <div className="field">
+          <span className="field-label">{kind === 'task' ? 'Due' : 'When'}</span>
+          <div className="field-body">
+            <div className="when-row">
+              <input type="date" value={date} onChange={(e) => onDateChange(e.target.value)} />
+              {!allDay && <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />}
+              {kind === 'event' && (
+                <>
+                  <span className="muted">–</span>
+                  {(allDay || endDate !== date) && (
+                    <input type="date" value={endDate} min={date} onChange={(e) => e.target.value && setEndDate(e.target.value)} />
+                  )}
+                  {!allDay && <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />}
+                </>
+              )}
+            </div>
+            <label className="toggle">
+              <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
+              <span className="toggle-track" />
+              {kind === 'task' ? 'No specific time' : 'All day'}
+            </label>
+            {!existing && !allDay && parseLocal(`${date}T${startTime}`) < new Date() && (
+              <span className="form-error" style={{ margin: 0 }}>
+                That time has already passed
+                {Number(startTime.slice(0, 2)) < 12 && parseLocal(`${date}T${startTime}`).getTime() + 12 * 3_600_000 > Date.now()
+                  ? ' — did you mean PM?'
+                  : '.'}{' '}
+                No reminder will ring.
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="field">
+          <span className="field-label">Repeat</span>
+          <div className="field-body">
+            <select value={preset} onChange={(e) => setPreset(e.target.value as RepeatPreset)}>
+              <option value="none">Does not repeat</option>
+              <option value="daily">Every day</option>
+              <option value="weekdays">Every weekday (Mon–Fri)</option>
+              <option value="weekly">Every week on {startDate.toLocaleDateString(undefined, { weekday: 'long' })}</option>
+              <option value="monthly">Every month on day {startDate.getDate()}</option>
+              <option value="yearly">Every year</option>
+              <option value="custom">Custom…</option>
+            </select>
+            {preset === 'custom' && rule && <CustomRule rule={rule} onChange={setRule} />}
+            {rule && preset === 'custom' && <span className="hint">{describeRecurrence(rule, startDate)}</span>}
+          </div>
+        </div>
+
+        <div className="field">
+          <span className="field-label">Remind</span>
+          <div className="field-body">
+            <select value={lead} onChange={(e) => setLead(Number(e.target.value))}>
+              {LEADS.map((m) => (
+                <option key={m} value={m}>
+                  {m < 0 ? 'No reminder' : describeLead(m)}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="field">
+          <span className="field-label">Calendar</span>
+          <div className="field-body swatches">
+            {repo.calendars.map((c) => (
+              <button
+                key={c.id}
+                className={`swatch ${calendarId === c.id ? 'is-active' : ''}`}
+                style={{ '--c': c.color } as React.CSSProperties}
+                onClick={() => setCalendarId(c.id)}
+                title={c.name}
+              >
+                <span className="cal-swatch" />
+                {c.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <textarea
+          className="editor-notes"
+          placeholder="Notes"
+          rows={2}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+
+        <div className="editor-foot">
+          {existing && !confirmDelete && (
+            <button className="btn-danger-ghost" onClick={() => (isRecurring ? setConfirmDelete(true) : (repo.remove(existing.id), onClose()))}>
+              Delete
+            </button>
+          )}
+          {existing && confirmDelete && (
+            <div className="delete-choice">
+              <button
+                className="btn-danger-ghost"
+                onClick={() => {
+                  repo.skipOccurrence(existing.id, occurrenceDate);
+                  onClose();
+                }}
+              >
+                Only this one
+              </button>
+              <button
+                className="btn-danger-ghost"
+                onClick={() => {
+                  repo.remove(existing.id);
+                  onClose();
+                }}
+              >
+                All in series
+              </button>
+            </div>
+          )}
+          <span className="spacer" />
+          <span className="kbd-hint">Ctrl ↵</span>
+          <button className="btn-primary" onClick={save}>
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
