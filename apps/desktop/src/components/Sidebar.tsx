@@ -124,3 +124,75 @@ function ThemeSwitch() {
     </div>
   );
 }
+
+export function MiniMonth({ cursor, onPick }: { cursor: Date; onPick: (d: Date) => void }) {
+  const [month, setMonth] = useState(() => startOfMonth(cursor));
+  // Follow the main view when it moves to another month.
+  const cursorMonth = startOfMonth(cursor).getTime();
+  const [lastCursorMonth, setLastCursorMonth] = useState(cursorMonth);
+  if (cursorMonth !== lastCursorMonth) {
+    setLastCursorMonth(cursorMonth);
+    setMonth(new Date(cursorMonth));
+  }
+
+  const gridStart = startOfWeek(month);
+  const days = Array.from({ length: 42 }, (_, i) => addDays(gridStart, i));
+  const today = toDateKey(new Date());
+  const selected = toDateKey(cursor);
+
+  const busy = useMemo(() => {
+    const set = new Set<string>();
+    for (const o of expand(repo.all(), days[0], addDays(days[41], 1))) set.add(o.date);
+    return set;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [month, repo.getVersion()]);
+
+  return (
+    <section className="mini">
+      <div className="mini-head">
+        <span className="mini-title">
+          {fmtMonth(month)} <span className="muted">{month.getFullYear()}</span>
+        </span>
+        <div className="mini-nav">
+          <button className="icon-btn sm" onClick={() => setMonth(addMonths(month, -1))} aria-label="Previous month">
+            <Chevron dir="left" />
+          </button>
+          <button className="icon-btn sm" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month">
+            <Chevron dir="right" />
+          </button>
+        </div>
+      </div>
+      <div className="mini-grid">
+        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+          <span key={i} className="mini-dow">{d}</span>
+        ))}
+        {days.map((d) => {
+          const key = toDateKey(d);
+          const cls = [
+            'mini-day',
+            d.getMonth() !== month.getMonth() && 'is-outside',
+            key === today && 'is-today',
+            key === selected && 'is-selected',
+            busy.has(key) && 'is-busy',
+          ]
+            .filter(Boolean)
+            .join(' ');
+          return (
+            <button key={key} className={cls} onClick={() => onPick(startOfDay(d))}>
+              {d.getDate()}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Tasks({ onOpen }: { onOpen: (id: string, date: string) => void }) {
+  const [draft, setDraft] = useState('');
+  const [showDone, setShowDone] = useState(false);
+  const today = toDateKey(new Date());
+
+  const tasks = repo.all().filter((i) => i.kind === 'task');
+  const open = tasks.filter((t) => !t.done).sort((a, b) => a.start.localeCompare(b.start));
+  const done = tasks.filter((t) => t.done);
