@@ -37,3 +37,46 @@ class SqliteStorage implements StorageAdapter {
     );
     return rows[0]?.value ?? null;
   }
+
+  async setMeta(key: string, value: string): Promise<void> {
+    await (await this.db).execute(
+      'INSERT INTO meta (key, value) VALUES ($1, $2) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      [key, value],
+    );
+  }
+}
+
+/** In a normal browser (development): localStorage. */
+class LocalStorage implements StorageAdapter {
+  private key = 'daybook.items';
+
+  private read(): Record<string, Item> {
+    try {
+      return JSON.parse(localStorage.getItem(this.key) ?? '{}');
+    } catch {
+      return {};
+    }
+  }
+
+  async loadItems() {
+    return Object.values(this.read());
+  }
+
+  async saveItems(items: Item[]) {
+    const all = this.read();
+    for (const i of items) all[i.id] = i;
+    localStorage.setItem(this.key, JSON.stringify(all));
+  }
+
+  async getMeta(key: string) {
+    return localStorage.getItem(`daybook.meta.${key}`);
+  }
+
+  async setMeta(key: string, value: string) {
+    localStorage.setItem(`daybook.meta.${key}`, value);
+  }
+}
+
+export function createStorage(): StorageAdapter {
+  return isTauri ? new SqliteStorage() : new LocalStorage();
+}
