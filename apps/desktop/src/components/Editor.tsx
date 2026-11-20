@@ -288,3 +288,83 @@ export function Editor({ state, onClose }: { state: EditorState; onClose: () => 
     </div>
   );
 }
+
+function CustomRule({ rule, onChange }: { rule: Recurrence; onChange: (r: Recurrence) => void }) {
+  const unit = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' };
+  const ends = rule.until ? 'until' : rule.count ? 'count' : 'never';
+  return (
+    <div className="custom-rule">
+      <div className="row">
+        <span>Every</span>
+        <input
+          type="number"
+          min={1}
+          max={99}
+          value={rule.interval}
+          onChange={(e) => onChange({ ...rule, interval: Math.max(1, Number(e.target.value) || 1) })}
+          className="num"
+        />
+        <select value={rule.freq} onChange={(e) => onChange({ ...rule, freq: e.target.value as Freq })}>
+          {(Object.keys(unit) as Freq[]).map((f) => (
+            <option key={f} value={f}>
+              {unit[f]}
+              {rule.interval > 1 ? 's' : ''}
+            </option>
+          ))}
+        </select>
+      </div>
+      {rule.freq === 'weekly' && (
+        <div className="row weekdays">
+          {WEEKDAYS.map((d) => {
+            const on = rule.byWeekday?.includes(d);
+            return (
+              <button
+                key={d}
+                className={`wd ${on ? 'is-active' : ''}`}
+                onClick={() => {
+                  const set = new Set(rule.byWeekday ?? []);
+                  on ? set.delete(d) : set.add(d);
+                  if (set.size) onChange({ ...rule, byWeekday: [...set] });
+                }}
+              >
+                {WD_LETTER[d]}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="row">
+        <span>Ends</span>
+        <select
+          value={ends}
+          onChange={(e) => {
+            const v = e.target.value;
+            const { until: _u, count: _c, ...rest } = rule;
+            if (v === 'never') onChange(rest);
+            else if (v === 'until') onChange({ ...rest, until: toDateKey(addDays(new Date(), 30)) });
+            else onChange({ ...rest, count: 10 });
+          }}
+        >
+          <option value="never">Never</option>
+          <option value="until">On date</option>
+          <option value="count">After</option>
+        </select>
+        {ends === 'until' && (
+          <input type="date" value={rule.until} onChange={(e) => e.target.value && onChange({ ...rule, until: e.target.value })} />
+        )}
+        {ends === 'count' && (
+          <>
+            <input
+              type="number"
+              min={1}
+              className="num"
+              value={rule.count}
+              onChange={(e) => onChange({ ...rule, count: Math.max(1, Number(e.target.value) || 1) })}
+            />
+            <span>times</span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
