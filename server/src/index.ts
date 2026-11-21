@@ -51,3 +51,57 @@ export default {
     return json({ error: 'not found' }, 404);
   },
 };
+
+async function sync(req: Request, env: Env): Promise<Response> {
+  let body: SyncRequest;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: 'invalid JSON' }, 400);
+  }
+  const since = Number.isFinite(body.since) ? Number(body.since) : 0;
+  const changes = Array.isArray(body.changes) ? body.changes : [];
+  if (changes.length > MAX_CHANGES) return json({ error: `at most ${MAX_CHANGES} changes per request` }, 413);
+
+  const valid = changes.filter(isItem);
+  if (valid.length) {
+    // Each accepted write gets the next sequence number. Older stamps are ignored.
+    const upsert = env.DB.prepare(
+      `INSERT INTO items (id, hlc, data, seq)
+       VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(seq), 0) + 1 FROM items))
+       ON CONFLICT(id) DO UPDATE SET
+         hlc = excluded.hlc,
+         data = excluded.data,
+         seq = (SELECT COALESCE(MAX(seq), 0) + 1 FROM items)
+       WHERE excluded.hlc > items.hlc`,
+    );
+    await env.DB.batch(valid.map((c) => upsert.bind(c.id, c.hlc, JSON.stringify(c))));
+  }
+
+  const { results } = await env.DB.prepare(
+    'SELECT data, seq FROM items WHERE seq > ?1 ORDER BY seq LIMIT ?2',
+  )
+    .bind(since, PAGE + 1)
+    .all<{ data: string; seq: number }>();
+
+  const more = results.length > PAGE;
+  const page = more ? results.slice(0, PAGE) : results;
+  return json({
+    cursor: page.length ? page[page.length - 1].seq : since,
+    items: page.map((r) => JSON.parse(r.data)),
+    more,
+    accepted: valid.length,
+  });
+}
+
+function isItem(x: unknown): x is { id: string; hlc: string } {
+  const o = x as { id?: unknown; hlc?: unknown };
+  return (
+    !!o &&
+    typeof o.id === 'string' &&
+    o.id.length > 0 &&
+    o.id.length <= 64 &&
+    typeof o.hlc === 'string' &&
+    o.hlc.length <= 128
+  );
+}
