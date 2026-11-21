@@ -102,3 +102,55 @@ export class SyncClient {
     }
   }
 }
+
+// ---- pairing -------------------------------------------------------------
+// A "setup code" bundles the server address and key, e.g. for a QR code.
+
+const SETUP_PREFIX = 'daybook-setup:';
+
+export function encodeSetup(cfg: SyncConfig): string {
+  return SETUP_PREFIX + JSON.stringify({ u: cfg.url, k: cfg.token });
+}
+
+/** Finds a setup code anywhere in the text (e.g. pasted into a box that already had something in it). */
+export function decodeSetup(text: string): SyncConfig | null {
+  const i = text.indexOf(SETUP_PREFIX);
+  if (i < 0) return null;
+  const rest = text.slice(i + SETUP_PREFIX.length);
+  const end = rest.indexOf('}');
+  if (end < 0) return null;
+  try {
+    const { u, k } = JSON.parse(rest.slice(0, end + 1));
+    return typeof u === 'string' && typeof k === 'string' && validServerUrl(u) && k ? { url: u, token: k } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True for a plain http(s) address like https://daybook-sync.you.workers.dev */
+export function validServerUrl(url: string): boolean {
+  try {
+    const u = new URL(url.trim());
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !!u.hostname && !/[{}"\s]/.test(url.trim());
+  } catch {
+    return false;
+  }
+}
+
+/** A random 256-bit key, URL-safe. */
+export function generateSyncKey(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+class SyncError extends Error {
+  constructor(
+    readonly status: SyncStatus,
+    message: string,
+  ) {
+    super(message);
+  }
+}
