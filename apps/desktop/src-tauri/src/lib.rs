@@ -1,0 +1,152 @@
+mod desktop_pin;
+
+use tauri::{
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_window_state::StateFlags;
+
+/// Passed by the "start with Windows" entry so the app starts quietly in the tray.
+const BACKGROUND_ARG: &str = "--background";
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+fn create_widget(app: &AppHandle) -> tauri::Result<()> {
+    // Default spot: top-right of the main screen. Saved position/size win after that.
+    let (x, y) = app
+        .primary_monitor()?
+        .map(|m| {
+            let s = m.scale_factor();
+            let size = m.size().to_logical::<f64>(s);
+            (size.width - 360.0, 48.0)
+        })
+        .unwrap_or((100.0, 100.0));
+
+    let widget = WebviewWindowBuilder::new(app, "widget", WebviewUrl::App("index.html?widget".into()))
+        .title("Daybook widget")
+        .inner_size(320.0, 440.0)
+        .min_inner_size(200.0, 96.0)
+        .position(x, y)
+        .visible(false) // shown by desktop_pin, already at the bottom
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .skip_taskbar(true)
+        .resizable(true)
+        .maximizable(false)
+        .minimizable(false)
+        .build()?;
+    desktop_pin::pin(&widget);
+    Ok(())
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open Daybook", true, None::<&str>)?;
+    let widget = CheckMenuItem::with_id(app, "widget", "Show desktop widget", true, true, None::<&str>)?;
+    let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
+    let autostart =
+        CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, autostart_on, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Daybook", true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&open, &widget, &autostart, &sep, &quit])?;
+
+    let widget_item = widget.clone();
+    let autostart_item = autostart.clone();
+    TrayIconBuilder::with_id("daybook")
+        .icon(app.default_window_icon().cloned().expect("app icon"))
+        .tooltip("Daybook")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(move |app, event| match event.id.as_ref() {
+            "open" => show_main(app),
+            "widget" => {
+                if let Some(w) = app.get_webview_window("widget") {
+                    let visible = w.is_visible().unwrap_or(false);
+                    if visible {
+                        let _ = w.hide();
+                    } else {
+                        let _ = w.show();
+                        desktop_pin::reset();
+                    }
+                    let _ = widget_item.set_checked(!visible);
+                }
+            }
+            "autostart" => {
+                let al = app.autolaunch();
+                let on = al.is_enabled().unwrap_or(false);
+                let _ = if on { al.disable() } else { al.enable() };
+                let _ = autostart_item.set_checked(al.is_enabled().unwrap_or(!on));
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                show_main(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+/// Turn "start with Windows" on the first time a release build runs.
+/// (Not in dev builds: those need the dev server running.)
+fn enable_autostart_once(app: &AppHandle) {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let Ok(dir) = app.path().app_config_dir() else { return };
+    let marker = dir.join("autostart-initialised");
+    if marker.exists() {
+        return;
+    }
+    let _ = app.autolaunch().enable();
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(marker, b"1");
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        // Opening Daybook again just brings the existing window forward.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        .plugin(tauri_plugin_sql::Builder::default().build())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BACKGROUND_ARG])))
+        // Remember window sizes/positions (but not whether they were hidden).
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
+                .build(),
+        )
+        .setup(|app| {
+            let handle = app.handle();
+            create_widget(handle)?;
+            build_tray(handle)?;
+            enable_autostart_once(handle);
+            if !std::env::args().any(|a| a == BACKGROUND_ARG) {
+                show_main(handle);
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the main window keeps Daybook running in the tray,
+            // so the widget and reminders keep working.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running Daybook");
+}
