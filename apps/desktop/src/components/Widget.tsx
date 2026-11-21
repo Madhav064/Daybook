@@ -166,3 +166,64 @@ function Row({ occ, now, todayKey, showDay }: { occ: Occurrence; now: Date; toda
     </li>
   );
 }
+
+function ResizeGrip() {
+  return (
+    <div
+      className="w-grip"
+      title="Drag to resize"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        // Must start immediately, while the mouse button is still down.
+        void getCurrentWindow().startResizeDragging('SouthEast');
+      }}
+    >
+      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
+        <path d="M9 3 3 9M9 6.5 6.5 9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+      </svg>
+    </div>
+  );
+}
+
+function dayLabel(day: Date, today: Date): string {
+  const diff = Math.round((startOfDay(day).getTime() - today.getTime()) / 86_400_000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Tomorrow';
+  if (diff < 7) return day.toLocaleDateString(undefined, { weekday: 'long' });
+  return day.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+function useSize(ref: React.RefObject<HTMLDivElement | null>): Size {
+  const [size, setSize] = useState<Size>('normal');
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setSize(height < 170 ? 'compact' : width >= 520 ? 'wide' : 'normal');
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return size;
+}
+
+function useHiddenCalendars(): Set<string> {
+  const read = () => new Set<string>(JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]'));
+  const [hidden, setHidden] = useState(read);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => e.key === HIDDEN_KEY && setHidden(read());
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+  return hidden;
+}
+
+function useNow(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
