@@ -1,0 +1,15 @@
+name = "daybook-sync"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "daybook"
+database_id = "0b7716c4-38d6-47d6-9ccc-ba36e4b1eef3"
+migrations_dir = "migrations"
+
+# The shared secret lives in a Worker secret (`wrangler secret put SYNC_TOKEN`),
+# and in .dev.vars for local development. Never in this file.
+
+[vars]
+TIMEZONE = "Asia/Kolkata"

@@ -1,0 +1,18 @@
+{
+  "name": "@daybook/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "migrate:local": "wrangler d1 migrations apply daybook --local",
+    "migrate:remote": "wrangler d1 migrations apply daybook --remote",
+    "deploy": "wrangler deploy",
+    "test:e2e": "node --experimental-strip-types test/e2e.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251101.0",
+    "typescript": "^5.8.0",
+    "wrangler": "^4.40.0"
+  }
+}
