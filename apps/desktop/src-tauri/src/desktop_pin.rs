@@ -82,3 +82,66 @@ mod imp {
             send_to_bottom(w);
         }
     }
+
+    pub fn pin(window: &tauri::WebviewWindow) {
+        let Ok(hwnd) = window.hwnd() else { return };
+        WIDGET.store(hwnd.0 as isize, Ordering::SeqCst);
+        unsafe {
+            // Tool window = no taskbar button, not in Alt+Tab.
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let ex = (ex | WS_EX_TOOLWINDOW.0 as isize) & !(WS_EX_APPWINDOW.0 as isize);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+            // Created hidden; show without stealing focus, straight to the bottom.
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            send_to_bottom(hwnd);
+        }
+        // Startup can shuffle windows for a moment (other windows appearing, saved
+        // positions being restored). Settle the widget at the bottom again afterwards.
+        std::thread::spawn(|| {
+            for ms in [400, 1500] {
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                reset();
+            }
+        });
+        // Safety net: whenever the desktop is showing, the widget must be on top of it.
+        std::thread::spawn(|| loop {
+            std::thread::sleep(std::time::Duration::from_millis(800));
+            let Some(w) = widget() else { continue };
+            unsafe {
+                if !IsWindowVisible(w).as_bool() {
+                    continue; // hidden from the tray menu
+                }
+                let topmost = (GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOPMOST.0 as isize) != 0;
+                if !topmost && is_desktop(GetForegroundWindow()) {
+                    lift_above_desktop(w);
+                }
+            }
+        });
+        // The hook needs a thread with a message loop.
+        std::thread::spawn(|| unsafe {
+            for event in [EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND] {
+                let _hook = SetWinEventHook(event, event, None, Some(on_event), 0, 0, WINEVENT_OUTOFCONTEXT);
+            }
+            let mut msg = MSG::default();
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        });
+    }
+
+    /// Call after showing the widget again so it goes straight to the bottom.
+    pub fn reset() {
+        if let Some(w) = widget() {
+            unsafe { send_to_bottom(w) }
+        }
+    }
+}
+
+#[cfg(windows)]
+pub use imp::{pin, reset};
+
+#[cfg(not(windows))]
+pub fn pin(_window: &tauri::WebviewWindow) {}
+#[cfg(not(windows))]
+pub fn reset() {}
