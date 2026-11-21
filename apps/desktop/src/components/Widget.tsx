@@ -90,3 +90,79 @@ export function Widget() {
           </button>
         </div>
       </header>
+
+      {size === 'compact' ? (
+        <div className="w-next" data-tauri-drag-region>
+          {upcoming ? (
+            <Row occ={upcoming} now={now} todayKey={todayKey} showDay />
+          ) : (
+            <span className="w-empty">Nothing coming up</span>
+          )}
+        </div>
+      ) : (
+        <div className="w-body">
+          {size === 'wide' && (
+            <div className="w-month-pane">
+              <MiniMonth cursor={today} onPick={(d) => requestOpen({ type: 'day', date: toDateKey(d) })} />
+            </div>
+          )}
+          <div className="w-agenda">
+            {groups.map(({ day, items }) => (
+              <section key={day.toISOString()} className="w-group">
+                <h3 className="w-group-title">
+                  <button onClick={() => requestOpen({ type: 'day', date: toDateKey(day) })}>{dayLabel(day, today)}</button>
+                </h3>
+                {items.length === 0 ? (
+                  <p className="w-empty">Nothing planned</p>
+                ) : (
+                  <ul>
+                    {items.map((o) => (
+                      <Row key={o.key} occ={o} now={now} todayKey={todayKey} />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {isTauri && <ResizeGrip />}
+    </div>
+  );
+}
+
+function Row({ occ, now, todayKey, showDay }: { occ: Occurrence; now: Date; todayKey: string; showDay?: boolean }) {
+  const { item } = occ;
+  const cal = repo.calendar(item.calendarId);
+  const style = { '--c': cal.color } as React.CSSProperties;
+  const open = () => requestOpen({ type: 'edit', id: item.id, date: occ.date });
+  const isTask = item.kind === 'task';
+  const live = !isTask && !occ.allDay && occ.start <= now && occ.end > now;
+  const past = !isTask && !occ.allDay && occ.end <= now;
+  const overdue = isTask && !item.done && occ.date < todayKey;
+  const prefix = showDay && occ.date !== todayKey ? `${dayLabel(occ.start, startOfDay(now))} · ` : '';
+
+  return (
+    <li
+      className={`w-row ${isTask ? 'is-task' : occ.allDay ? 'is-allday' : 'is-timed'} ${live ? 'is-live' : ''} ${past ? 'is-past' : ''} ${item.done ? 'is-done' : ''}`}
+      style={style}
+    >
+      {isTask ? (
+        <Check checked={!!item.done} onChange={() => repo.toggleDone(item.id)} color={cal.color} />
+      ) : (
+        <span className="w-bar" />
+      )}
+      <button className="w-title" onClick={open}>
+        {item.title || 'Untitled'}
+      </button>
+      <span className={`w-meta ${overdue ? 'is-overdue' : ''}`}>
+        {live
+          ? 'Now'
+          : overdue
+            ? 'Overdue'
+            : prefix + (occ.allDay ? (isTask ? '' : 'All day') : fmtTime(occ.start))}
+      </span>
+    </li>
+  );
+}
