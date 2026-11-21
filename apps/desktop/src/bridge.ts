@@ -41,3 +41,39 @@ export async function startBridge(): Promise<void> {
     }
   });
 }
+
+/** Widget → main window: open the app at something. */
+export async function requestOpen(req: OpenRequest): Promise<void> {
+  if (!isTauri) {
+    console.info('open in app', req);
+    return;
+  }
+  const { emit } = await import('@tauri-apps/api/event');
+  await emit(OPEN, req);
+}
+
+/** Main window: bring itself forward and handle open requests from the widget. */
+export function useOpenRequests(handler: (req: OpenRequest) => void): void {
+  useEffect(() => {
+    if (!isTauri) return;
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    void (async () => {
+      const { listen } = await import('@tauri-apps/api/event');
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      const off = await listen<OpenRequest>(OPEN, async (e) => {
+        const w = getCurrentWindow();
+        await w.unminimize();
+        await w.show();
+        await w.setFocus();
+        handler(e.payload);
+      });
+      if (cancelled) off();
+      else unlisten = off;
+    })();
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [handler]);
+}
