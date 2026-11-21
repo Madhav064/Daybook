@@ -83,3 +83,79 @@ export function SyncSettings({ onClose }: { onClose: () => void }) {
           Your calendar always lives on this laptop. Sync just keeps your phone up to date through your own
           small server, whenever there's internet.
         </p>
+
+        <div className="field">
+          <span className="field-label">Server</span>
+          <div className="field-body">
+            <input
+              className="text-input"
+              placeholder="https://daybook-sync.you.workers.dev  (or paste a setup code)"
+              value={url}
+              onChange={(e) => {
+                // A pasted setup code fills in both the server and the key.
+                const cfg = decodeSetup(e.target.value);
+                if (cfg) {
+                  setUrl(cfg.url);
+                  setToken(cfg.token);
+                } else setUrl(e.target.value);
+              }}
+              spellCheck={false}
+            />
+          </div>
+        </div>
+        <div className="field">
+          <span className="field-label">Sync key</span>
+          <div className="field-body">
+            <div className="key-row">
+              <input
+                className="text-input mono"
+                type={showKey ? 'text' : 'password'}
+                placeholder="Paste or generate"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                spellCheck={false}
+              />
+              <button className="btn-ghost" onClick={() => setShowKey(!showKey)}>
+                {showKey ? 'Hide' : 'Show'}
+              </button>
+              <button className="btn-ghost" onClick={() => { setToken(generateSyncKey()); setShowKey(true); }}>
+                Generate
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {formError && <p className="form-error">{formError}</p>}
+        <div className="sync-foot">
+          <span className={`sync-status is-${s.status} is-static`}>
+            <span className="sync-dot" />
+            {s.status === 'off' ? 'Not set up' : s.status === 'idle' ? `Synced ${ago(s.lastSyncedAt)}` : s.lastError || s.status}
+          </span>
+          <span className="spacer" />
+          <button className="btn-primary" onClick={save}>
+            Save & sync
+          </button>
+        </div>
+
+        {qr && (
+          <div className="pair">
+            <div className="pair-qr" dangerouslySetInnerHTML={{ __html: qr }} />
+            <div className="pair-copy">
+              <strong>Connect your phone</strong>
+              <span>In Daybook on your phone, open Settings → Sync and scan this code.</span>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ago(d: Date | null): string {
+  if (!d) return '';
+  const s = Math.round((Date.now() - d.getTime()) / 1000);
+  if (s < 45) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  return `at ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+}
