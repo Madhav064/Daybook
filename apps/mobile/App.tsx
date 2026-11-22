@@ -96,3 +96,94 @@ function Main() {
     const sub = Linking.addEventListener('url', (e) => handle(e.url));
     return () => sub.remove();
   }, [openItem]);
+
+  // Tapping a reminder opens that item.
+  const response = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    const data = response?.notification.request.content.data as { id?: string; date?: string } | undefined;
+    if (data?.id) openItem(data.id, data.date ?? toDateKey(new Date()));
+  }, [response, openItem]);
+
+  const today = startOfDay(new Date());
+  const isToday = toDateKey(day) === toDateKey(today);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: p.bg, paddingTop: insets.top }}>
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 }}>
+        <View style={{ flex: 1 }}>
+          <T weight="semibold" style={{ color: p.accent, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' }}>
+            {day.toLocaleDateString(undefined, { weekday: 'long' })}
+          </T>
+          <T serif style={{ fontSize: 38, lineHeight: 44 }}>
+            {day.getDate()} <T serif faint style={{ fontSize: 38 }}>{day.toLocaleDateString(undefined, { month: 'long' })}</T>
+          </T>
+        </View>
+        {!isToday && (
+          <Pressable onPress={() => setDay(today)} style={{ paddingHorizontal: 12, paddingVertical: 8 }}>
+            <T weight="medium" muted>
+              Today
+            </T>
+          </Pressable>
+        )}
+        <Pressable onPress={() => setSettings(true)} style={{ paddingHorizontal: 10, paddingVertical: 8 }} accessibilityLabel="Settings">
+          <T weight="medium" muted>
+            Settings
+          </T>
+        </Pressable>
+      </View>
+
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'day', label: 'Day' },
+          { value: 'month', label: 'Month' },
+          { value: 'tasks', label: 'Tasks' },
+        ]}
+        style={{ marginHorizontal: 20, marginBottom: 14 }}
+      />
+
+      <View style={{ flex: 1 }}>
+        {tab === 'day' && <DayView day={day} onPickDay={(d) => setDay(startOfDay(d))} onOpen={openItem} />}
+        {tab === 'month' && (
+          <MonthView
+            day={day}
+            onPickDay={(d) => {
+              setDay(startOfDay(d));
+              setTab('day');
+            }}
+          />
+        )}
+        {tab === 'tasks' && <TasksView onOpen={openItem} />}
+      </View>
+
+      <Pressable
+        onPress={() => setEditor({ mode: 'new', kind: tab === 'tasks' ? 'task' : 'event', date: day })}
+        accessibilityLabel="Add"
+        style={({ pressed }) => ({
+          position: 'absolute',
+          right: 20,
+          bottom: insets.bottom + 24,
+          width: 58,
+          height: 58,
+          borderRadius: 29,
+          backgroundColor: p.ink,
+          alignItems: 'center',
+          justifyContent: 'center',
+          opacity: pressed ? 0.85 : 1,
+          elevation: 6,
+          shadowColor: '#000',
+          shadowOpacity: 0.2,
+          shadowRadius: 10,
+          shadowOffset: { width: 0, height: 4 },
+        })}
+      >
+        <T style={{ color: p.surface, fontSize: 30, lineHeight: 34 }}>+</T>
+      </Pressable>
+
+      {editor && <Editor state={editor} onClose={() => setEditor(null)} />}
+      {settings && <Settings onClose={() => setSettings(false)} />}
+    </View>
+  );
+}
