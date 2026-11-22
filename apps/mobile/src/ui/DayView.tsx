@@ -105,3 +105,80 @@ export function DayView({ day, onPickDay, onOpen }: Props) {
             ))}
           </View>
         )}
+
+        {timed.length > 0 && (
+          <View style={{ marginTop: 14 }}>
+            {timed.map((o) => {
+              const c = repo.calendar(o.item.calendarId).color;
+              const past = o.end <= now;
+              const live = o.start <= now && o.end > now;
+              return (
+                <Pressable
+                  key={o.key}
+                  onPress={() => onOpen(o.item.id, o.date)}
+                  style={{ flexDirection: 'row', marginBottom: 8, opacity: past ? 0.5 : 1 }}
+                >
+                  <View style={{ width: 62, paddingTop: 11 }}>
+                    <T weight="medium" style={{ fontSize: 13.5, color: live ? c : p.ink }}>
+                      {fmtTime(o.start)}
+                    </T>
+                    <T faint style={{ fontSize: 12, marginTop: 1 }}>
+                      {fmtTime(o.end)}
+                    </T>
+                  </View>
+                  <View
+                    style={{
+                      flex: 1,
+                      paddingVertical: 10,
+                      paddingHorizontal: 12,
+                      borderRadius: 10,
+                      backgroundColor: eventBg(c, p),
+                      borderLeftWidth: 3,
+                      borderLeftColor: c,
+                    }}
+                  >
+                    <T weight="semibold" style={{ color: eventInk(c, p), fontSize: 15 }}>
+                      {o.item.title || 'Untitled'}
+                    </T>
+                    {!!o.item.notes && (
+                      <T numberOfLines={1} style={{ color: mix(eventInk(c, p), p.surface, 0.75), fontSize: 13, marginTop: 2 }}>
+                        {o.item.notes}
+                      </T>
+                    )}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+export function TaskRow({ occ, onOpen, showDate }: { occ: Occurrence; onOpen: (id: string, date: string) => void; showDate?: string }) {
+  const p = usePalette();
+  const c = repo.calendar(occ.item.calendarId).color;
+  const done = !!occ.item.done;
+  return (
+    <Pressable
+      onPress={() => onOpen(occ.item.id, occ.date)}
+      style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: p.line }}
+    >
+      <Check checked={done} color={c} onPress={() => repo.toggleDone(occ.item.id)} />
+      <T
+        numberOfLines={1}
+        weight="medium"
+        faint={done}
+        style={{ flex: 1, marginLeft: 12, textDecorationLine: done ? 'line-through' : 'none' }}
+      >
+        {occ.item.title}
+      </T>
+      {(showDate || !occ.allDay) && (
+        <T faint style={[{ fontSize: 13, marginLeft: 8 }, showDate === 'Overdue' && { color: p.accent }]}>
+          {showDate ?? fmtTime(occ.start)}
+        </T>
+      )}
+    </Pressable>
+  );
+}
