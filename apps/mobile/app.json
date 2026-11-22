@@ -1,0 +1,99 @@
+{
+  "expo": {
+    "name": "Daybook",
+    "slug": "daybook",
+    "scheme": "daybook",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "app.daybook.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#C2410C",
+        "foregroundImage": "./assets/adaptive-foreground.png",
+        "monochromeImage": "./assets/adaptive-foreground.png"
+      },
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.USE_EXACT_ALARM",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.CAMERA"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-background-task",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/InstrumentSerif.ttf",
+            "./assets/fonts/Inter.ttf",
+            "./assets/fonts/InterMedium.ttf",
+            "./assets/fonts/InterSemiBold.ttf"
+          ]
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/adaptive-foreground.png",
+          "imageWidth": 120,
+          "backgroundColor": "#C2410C"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#C2410C"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Daybook uses the camera only to scan the sync code shown on your laptop."
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      [
+        "react-native-android-widget",
+        {
+          "fonts": [
+            "./assets/fonts/InstrumentSerif.ttf",
+            "./assets/fonts/Inter.ttf",
+            "./assets/fonts/InterMedium.ttf",
+            "./assets/fonts/InterSemiBold.ttf"
+          ],
+          "widgets": [
+            {
+              "name": "Agenda",
+              "label": "Daybook",
+              "description": "Today and what's next",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 3,
+              "targetCellHeight": 2,
+              "maxResizeWidth": "600dp",
+              "maxResizeHeight": "700dp",
+              "resizeMode": "horizontal|vertical",
+              "previewImage": "./assets/icon.png",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
+          }
+        }
+      ]
+    ]
+  }
+}
