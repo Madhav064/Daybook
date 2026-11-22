@@ -142,3 +142,185 @@ export function Editor({ state, onClose }: { state: EditorState; onClose: () => 
       onClose();
     }
   };
+
+  // Catch AM/PM slips: a new item whose time has already passed won't remind you.
+  const nowD = new Date();
+  const pastHint =
+    !existing && !allDay && start < nowD
+      ? `That time has already passed${start.getHours() < 12 && addMinutes(start, 720) > nowD ? ' — did you mean PM?' : '.'} No reminder will ring.`
+      : '';
+
+  const dateLabel = (d: Date) => d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const chip = (active: boolean) => ({
+    paddingHorizontal: 12,
+    height: 34,
+    borderRadius: 17,
+    justifyContent: 'center' as const,
+    marginRight: 6,
+    marginBottom: 6,
+    backgroundColor: active ? p.ink : p.sunken,
+  });
+
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardAvoidingView behavior="height" style={{ flex: 1, backgroundColor: p.surface }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: insets.top + 8, paddingHorizontal: 12, paddingBottom: 6 }}>
+          <Button label="Cancel" onPress={onClose} />
+          <View style={{ flex: 1 }} />
+          <Button label="Save" kind="primary" onPress={save} disabled={!title.trim()} />
+        </View>
+
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled">
+          <Segmented
+            value={kind}
+            onChange={(k) => {
+              setKind(k);
+              if (!existing) setLead(k === 'task' && allDay ? 0 : DEFAULT_LEAD_MIN);
+            }}
+            options={[
+              { value: 'event', label: 'Event' },
+              { value: 'task', label: 'Task' },
+            ]}
+            style={{ marginTop: 6 }}
+          />
+
+          <TextInput
+            value={title}
+            onChangeText={setTitle}
+            autoFocus={!existing}
+            placeholder={kind === 'event' ? 'Add title' : 'What needs doing?'}
+            placeholderTextColor={p.ink3}
+            style={{ fontFamily: fonts.serif, fontSize: 32, color: p.ink, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: p.line }}
+          />
+
+          <Row label={kind === 'task' ? 'Due' : 'Starts'}>
+            <Field onPress={() => pick('start', 'date')} text={dateLabel(start)} />
+            {!allDay && <Field onPress={() => pick('start', 'time')} text={fmtTime(start)} />}
+          </Row>
+          {pastHint && <T style={{ color: '#DC2626', fontSize: 13.5, marginTop: 8 }}>{pastHint}</T>}
+          {kind === 'event' && (
+            <Row label="Ends">
+              <Field onPress={() => pick('end', 'date')} text={dateLabel(end)} />
+              {!allDay && <Field onPress={() => pick('end', 'time')} text={fmtTime(end)} />}
+            </Row>
+          )}
+          <Row label={kind === 'task' ? 'Any time' : 'All day'}>
+            <Switch value={allDay} onValueChange={setAllDay} trackColor={{ false: p.line2, true: p.ink }} thumbColor={p.surface} />
+          </Row>
+
+          <Label>Repeat</Label>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {(
+              [
+                ['none', 'Never'],
+                ['daily', 'Daily'],
+                ['weekdays', 'Weekdays'],
+                ['weekly', 'Weekly'],
+                ['monthly', 'Monthly'],
+                ['yearly', 'Yearly'],
+              ] as [Repeat, string][]
+            ).map(([v, l]) => (
+              <Pressable key={v} onPress={() => setRepeat(v)} style={chip(repeat === v)}>
+                <T weight="medium" style={{ fontSize: 13.5, color: repeat === v ? p.surface : p.ink2 }}>
+                  {l}
+                </T>
+              </Pressable>
+            ))}
+          </View>
+
+          <Label>Remind me</Label>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {LEADS.map((m) => (
+              <Pressable key={m} onPress={() => setLead(m)} style={chip(lead === m)}>
+                <T weight="medium" style={{ fontSize: 13.5, color: lead === m ? p.surface : p.ink2 }}>
+                  {m < 0 ? 'None' : describeLead(m)}
+                </T>
+              </Pressable>
+            ))}
+          </View>
+
+          <Label>Calendar</Label>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {repo.calendars.map((c) => {
+              const active = calendarId === c.id;
+              return (
+                <Pressable
+                  key={c.id}
+                  onPress={() => setCalendarId(c.id)}
+                  style={{
+                    ...chip(false),
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    backgroundColor: active ? mix(c.color, p.surface, 0.14) : p.sunken,
+                    borderWidth: 1.5,
+                    borderColor: active ? c.color : 'transparent',
+                  }}
+                >
+                  <View style={{ width: 9, height: 9, borderRadius: 3, backgroundColor: c.color, marginRight: 7 }} />
+                  <T weight="medium" style={{ fontSize: 13.5 }}>
+                    {c.name}
+                  </T>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <TextInput
+            value={notes}
+            onChangeText={setNotes}
+            placeholder="Notes"
+            placeholderTextColor={p.ink3}
+            multiline
+            style={{
+              marginTop: 18,
+              minHeight: 80,
+              borderRadius: 12,
+              padding: 12,
+              backgroundColor: p.sunken,
+              color: p.ink,
+              fontFamily: fonts.regular,
+              fontSize: 15,
+              textAlignVertical: 'top',
+            }}
+          />
+
+          {existing && (
+            <Button label="Delete" kind="danger" onPress={remove} style={{ marginTop: 20, alignSelf: 'flex-start', paddingHorizontal: 0 }} />
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  const p = usePalette();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 52, borderBottomWidth: 1, borderBottomColor: p.line }}>
+      <T muted style={{ width: 84 }}>
+        {label}
+      </T>
+      <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end' }}>{children}</View>
+    </View>
+  );
+}
+
+function Field({ text, onPress }: { text: string; onPress: () => void }) {
+  const p = usePalette();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={{ marginLeft: 8, paddingHorizontal: 12, height: 36, borderRadius: 9, backgroundColor: p.sunken, justifyContent: 'center' }}
+    >
+      <T weight="medium">{text}</T>
+    </Pressable>
+  );
+}
+
+function Label({ children }: { children: React.ReactNode }) {
+  return (
+    <T faint weight="semibold" style={{ fontSize: 11.5, letterSpacing: 0.6, textTransform: 'uppercase', marginTop: 20, marginBottom: 8 }}>
+      {children}
+    </T>
+  );
+}
