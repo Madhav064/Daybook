@@ -57,3 +57,85 @@ export function Check({ checked, color, onPress, size = 20 }: { checked: boolean
     </Pressable>
   );
 }
+
+export function Segmented<V extends string>({
+  value,
+  options,
+  onChange,
+  style,
+}: {
+  value: V;
+  options: { value: V; label: string }[];
+  onChange: (v: V) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const p = usePalette();
+  return (
+    <View style={[{ flexDirection: 'row', padding: 3, borderRadius: 10, backgroundColor: p.sunken }, style]}>
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(o.value)}
+            style={[
+              { flex: 1, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+              active && { backgroundColor: p.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: p.line2 },
+            ]}
+          >
+            <T weight="medium" muted={!active} style={{ fontSize: 13.5 }}>
+              {o.label}
+            </T>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function Button({
+  label,
+  onPress,
+  kind = 'ghost',
+  style,
+  disabled,
+}: {
+  label: string;
+  onPress: () => void;
+  kind?: 'primary' | 'ghost' | 'danger';
+  style?: StyleProp<ViewStyle>;
+  disabled?: boolean;
+}) {
+  const p = usePalette();
+  const primary = kind === 'primary';
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        {
+          height: 40,
+          paddingHorizontal: 16,
+          borderRadius: 10,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: primary ? p.ink : pressed ? p.sunken : 'transparent',
+          opacity: disabled ? 0.4 : pressed && primary ? 0.85 : 1,
+        },
+        style,
+      ]}
+    >
+      <T weight="medium" style={{ color: primary ? p.surface : kind === 'danger' ? '#DC2626' : p.ink, fontSize: 15 }}>
+        {label}
+      </T>
+    </Pressable>
+  );
+}
+
+export function SectionTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <T faint weight="semibold" style={{ fontSize: 11.5, letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 6 }}>
+      {children}
+    </T>
+  );
+}
