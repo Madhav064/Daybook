@@ -135,3 +135,64 @@ export function Settings({ onClose }: { onClose: () => void }) {
                 </Pressable>
               )}
             </View>
+
+            <View style={{ height: 24 }} />
+            <SectionTitle>Appearance</SectionTitle>
+            <View style={{ padding: 16, borderRadius: 16, backgroundColor: p.surface, borderWidth: 1, borderColor: p.line }}>
+              <Segmented
+                value={themePref}
+                onChange={(v) => {
+                  void saveThemePref(v).then(updateWidgets);
+                }}
+                options={[
+                  { value: 'system', label: 'Match phone' },
+                  { value: 'light', label: 'Light' },
+                  { value: 'dark', label: 'Dark' },
+                ]}
+              />
+            </View>
+
+            <View style={{ height: 24 }} />
+            <SectionTitle>Reminders</SectionTitle>
+            <View style={{ padding: 16, borderRadius: 16, backgroundColor: p.surface, borderWidth: 1, borderColor: p.line }}>
+              <T weight="medium">{notif ? 'Notifications are on' : 'Notifications are off'}</T>
+              <T muted style={{ fontSize: 14, marginTop: 6, lineHeight: 20 }}>
+                Reminders are set on the phone itself, so they ring even without internet.
+              </T>
+              <View style={{ flexDirection: 'row', marginTop: 12, flexWrap: 'wrap' }}>
+                {!notif && (
+                  <Button
+                    label="Turn on"
+                    kind="primary"
+                    onPress={async () => {
+                      const ok = await setupNotifications();
+                      setNotif(ok);
+                      if (ok) void rescheduleReminders();
+                    }}
+                  />
+                )}
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: p.line }}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <T weight="medium">On-time reminders</T>
+                  <T muted style={{ fontSize: 13.5, marginTop: 3, lineHeight: 19 }}>
+                    Rings exactly on time, even with battery saving. Android shows a small alarm icon while a reminder is waiting.
+                  </T>
+                </View>
+                <Switch
+                  value={exactOn}
+                  onValueChange={(v) => {
+                    setExactOn(v);
+                    void ensureExactAlarms().then(() => setExactReminders(v));
+                  }}
+                  trackColor={{ false: p.line2, true: p.ink }}
+                  thumbColor={p.surface}
+                />
+              </View>
+            </View>
+          </ScrollView>
+        )}
+      </View>
+    </Modal>
+  );
+}
