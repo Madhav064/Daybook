@@ -99,3 +99,96 @@ function Body({
           <TextWidget text="+" style={{ fontSize: 20, color: p.ink2, fontFamily: fonts.regular }} />
         </FlexWidget>
       </FlexWidget>
+
+      {compact ? (
+        <FlexWidget style={{ marginTop: 6, width: 'match_parent' }}>
+          {next ? (
+            <Row occ={next} p={p} now={now} todayKey={todayKey} prefix={next.date !== todayKey ? `${dayLabel(next.start, today)} · ` : ''} />
+          ) : (
+            <TextWidget text="Nothing coming up" style={{ fontSize: 13, color: p.ink3, fontFamily: fonts.regular }} />
+          )}
+        </FlexWidget>
+      ) : (
+        <ListWidget style={{ height: 'match_parent', width: 'match_parent', marginTop: 4 }}>
+          {groups.map((g) => (
+            <FlexWidget key={g.day.toISOString()} style={{ width: 'match_parent', paddingTop: 8 }}>
+              <TextWidget
+                text={dayLabel(g.day, today).toUpperCase()}
+                style={{ fontSize: 10, color: p.ink3, fontFamily: fonts.semibold, letterSpacing: 0.06, marginBottom: 2 }}
+              />
+              {g.items.length === 0 ? (
+                <TextWidget text="Nothing left today" style={{ fontSize: 13, color: p.ink3, fontFamily: fonts.regular, paddingVertical: 4 }} />
+              ) : (
+                g.items.map((o) => <Row key={o.key} occ={o} p={p} now={now} todayKey={todayKey} />)
+              )}
+            </FlexWidget>
+          ))}
+        </ListWidget>
+      )}
+    </FlexWidget>
+  );
+}
+
+function Row({ occ, p, now, todayKey, prefix = '' }: { occ: Occurrence; p: Palette; now: Date; todayKey: string; prefix?: string }) {
+  const { item } = occ;
+  const color = repo.calendar(item.calendarId).color;
+  const isTask = item.kind === 'task';
+  const live = !isTask && !occ.allDay && occ.start <= now && occ.end > now;
+  const overdue = isTask && occ.date < todayKey;
+  const meta = live ? 'Now' : overdue ? 'Overdue' : prefix + (occ.allDay ? (isTask ? '' : 'All day') : fmtTime(occ.start));
+
+  return (
+    <FlexWidget
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        width: 'match_parent',
+        paddingVertical: 6,
+        paddingHorizontal: 6,
+        borderRadius: 8,
+        backgroundColor: live ? mix(color, p.surface, 0.12) : p.surface,
+      }}
+      clickAction="OPEN_URI"
+      clickActionData={{ uri: `daybook://item?id=${encodeURIComponent(item.id)}&date=${occ.date}` }}
+    >
+      {isTask ? (
+        <FlexWidget
+          clickAction="TOGGLE_TASK"
+          clickActionData={{ id: item.id }}
+          style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: mix(color, p.ink3, 0.7), marginRight: 10 }}
+        />
+      ) : (
+        <FlexWidget
+          style={{
+            width: occ.allDay ? 14 : 3,
+            height: occ.allDay ? 14 : 16,
+            borderRadius: occ.allDay ? 4 : 2,
+            backgroundColor: occ.allDay ? mix(color, p.surface, 0.25) : (color as `#${string}`),
+            borderWidth: occ.allDay ? 2 : 0,
+            borderColor: color as `#${string}`,
+            marginRight: occ.allDay ? 9 : 10,
+          }}
+        />
+      )}
+      <FlexWidget style={{ flex: 1 }}>
+        <TextWidget
+          text={item.title || 'Untitled'}
+          maxLines={1}
+          truncate="END"
+          style={{ fontSize: 14, color: p.ink, fontFamily: fonts.medium }}
+        />
+      </FlexWidget>
+      {meta ? (
+        <TextWidget
+          text={meta}
+          style={{
+            fontSize: 12,
+            marginLeft: 8,
+            color: live ? (color as `#${string}`) : overdue ? p.accent : p.ink3,
+            fontFamily: live || overdue ? fonts.semibold : fonts.regular,
+          }}
+        />
+      ) : null}
+    </FlexWidget>
+  );
+}
