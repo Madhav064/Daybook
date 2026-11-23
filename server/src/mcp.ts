@@ -481,3 +481,9 @@ const TOOLS: Tool[] = [
       if (a.notes !== undefined) next.notes = String(a.notes) || undefined;
       if (a.calendar !== undefined) next.calendarId = calendarId(a.calendar);
       if (a.reminder_minutes_before !== undefined) next.reminders = reminders(a.reminder_minutes_before, cur.reminders);
+
+      const oldStart = parseLocal(cur.start);
+      const oldEnd = parseLocal(cur.end || cur.start);
+      const length = oldEnd.getTime() - oldStart.getTime();
+      const day = a.date !== undefined ? date(a.date, 'date') : cur.start.slice(0, 10);
+      const allDay = a.all_day !== undefined ? !!a.all_day : a.start_time ? false : cur.allDay;
