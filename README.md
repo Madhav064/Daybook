@@ -119,3 +119,44 @@ server          sync server + Claude connector (Cloudflare Worker)
 ## Run it yourself
 
 You'll need **Node.js 22+**, **Rust** (for the Windows app) and **Android Studio** (for the phone app).
+
+```bash
+npm install
+npm test               # run the tests
+npm run dev            # open the laptop app in a browser (http://localhost:1420)
+npm run tauri build    # build the Windows installer
+```
+
+**Phone app** (from `apps/mobile`):
+
+```bash
+npm install
+npx expo prebuild --platform android
+cd android && ./gradlew assembleRelease
+```
+
+**Sync server** (from `server`, needs a free Cloudflare account):
+
+```bash
+npx wrangler login
+npx wrangler d1 create daybook          # put the id in wrangler.toml
+npm run migrate:remote
+npx wrangler secret put SYNC_TOKEN      # the key from Daybook → Sync → Generate
+npx wrangler secret put MCP_SECRET      # secret part of the Claude connector link
+npm run deploy
+```
+
+The Claude connector link is then `https://<your-worker>.workers.dev/mcp/<MCP_SECRET>` — add it in Claude under *Settings → Connectors → Add custom connector*.
+
+---
+
+## Roadmap
+
+- [ ] Video demo
+- [ ] Edit a single occurrence of a repeating event
+- [ ] Instant phone updates (push) when something changes on the laptop
+- [ ] Import from Google Calendar
+
+---
+
+Made by **Madhav Raj**.
