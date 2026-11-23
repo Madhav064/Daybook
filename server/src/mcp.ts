@@ -301,3 +301,183 @@ const REPEAT_PROP = {
   },
   required: ['frequency'],
 };
+
+const TOOLS: Tool[] = [
+  {
+    name: 'get_agenda',
+    title: 'Get agenda',
+    description: "Show events and tasks for a range of days (default: today and the next 6 days). Includes overdue tasks when the range starts today. Use this to answer 'what's on my calendar' and to get item ids.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        start_date: { type: 'string', description: 'YYYY-MM-DD. Default today.' },
+        days: { type: 'integer', description: 'How many days, 1–62. Default 7.' },
+      },
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, env) => {
+      const today = toDateKey(nowLocal(env));
+      const start = a.start_date ? date(a.start_date, 'start_date') : today;
+      const days = Math.min(62, Math.max(1, Math.round(Number(a.days) || 7)));
+      const from = parseLocal(start);
+      const to = addDays(from, days);
+      const items = await live(env);
+      const occs = expand(items, from, to);
+      const lines = [header(env), `Agenda ${longDate(from)} → ${longDate(addDays(to, -1))}:`];
+      if (start === today) {
+        const overdue = items.filter((i) => i.kind === 'task' && !i.done && i.start.slice(0, 10) < today);
+        if (overdue.length) {
+          lines.push('', 'Overdue tasks:');
+          for (const i of overdue) lines.push(`- [ ] ${i.title} · was due ${i.start.slice(0, 10)} · id ${i.id.slice(0, 8)}`);
+        }
+      }
+      for (let d = 0; d < days; d++) {
+        const day = addDays(from, d);
+        const key = toDateKey(day);
+        const next = addDays(day, 1);
+        const list = occs.filter((o) => (o.allDay && o.item.kind === 'event' ? o.start < next && o.end > day : o.date === key));
+        if (!list.length) continue;
+        lines.push('', `${longDate(day)}:`, ...list.map(describeOcc));
+      }
+      if (lines.length === 2) lines.push('Nothing planned.');
+      return lines.join('\n');
+    },
+  },
+  {
+    name: 'add_event',
+    title: 'Add event',
+    description: 'Add a calendar event. Give start_time for a timed event (with end_time or duration_minutes, default 60), or all_day. Optionally make it repeat.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        date: { type: 'string', description: 'YYYY-MM-DD (start date).' },
+        start_time: { type: 'string', description: '24-hour HH:mm, e.g. 16:00.' },
+        end_time: { type: 'string', description: '24-hour HH:mm. If earlier than start, it ends the next day.' },
+        duration_minutes: { type: 'integer', description: 'Used when end_time is not given. Default 60.' },
+        all_day: { type: 'boolean', description: 'All-day event (ignore times).' },
+        end_date: { type: 'string', description: 'For multi-day all-day events: last day YYYY-MM-DD (inclusive).' },
+        calendar: CAL_PROP,
+        notes: { type: 'string' },
+        reminder_minutes_before: REMINDER_PROP,
+        repeat: REPEAT_PROP,
+      },
+      required: ['title', 'date'],
+    },
+    run: async (a, env) => {
+      const title = String(a.title ?? '').trim();
+      if (!title) throw new Error('title is required.');
+      const day = date(a.date, 'date');
+      const allDay = !!a.all_day || !a.start_time;
+      let start: string;
+      let end: string;
+      if (allDay) {
+        const last = a.end_date ? date(a.end_date, 'end_date') : day;
+        if (last < day) throw new Error('end_date is before date.');
+        start = day;
+        end = toDateKey(addDays(parseLocal(last), 1));
+      } else {
+        const s = parseLocal(`${day}T${time(a.start_time, 'start_time')}`);
+        let e: Date;
+        if (a.end_time) {
+          e = parseLocal(`${day}T${time(a.end_time, 'end_time')}`);
+          if (e <= s) e = addDays(e, 1);
+        } else {
+          const mins = Math.round(Number(a.duration_minutes) || 60);
+          if (mins <= 0 || mins > 7 * 1440) throw new Error('duration_minutes must be between 1 and 10080.');
+          e = addMinutes(s, mins);
+        }
+        start = toWallClock(s);
+        end = toWallClock(e);
+      }
+      const h = await clock(env);
+      const item: Item = {
+        id: newId(),
+        kind: 'event',
+        title,
+        notes: a.notes ? String(a.notes) : undefined,
+        calendarId: calendarId(a.calendar),
+        start,
+        end,
+        allDay,
+        tz: tz(env),
+        rrule: recurrence(a.repeat, parseLocal(start)),
+        reminders: reminders(a.reminder_minutes_before, allDay ? [] : [DEFAULT_LEAD_MIN]),
+        createdAt: toWallClock(nowLocal(env)),
+        hlc: h.now(),
+        deleted: false,
+      };
+      await save(env, [item]);
+      return `${header(env)}\nAdded ${summary(item)}`;
+    },
+  },
+  {
+    name: 'add_task',
+    title: 'Add task',
+    description: 'Add a to-do. Without a due date it is due today. Give due_time to be reminded at a specific time.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        due_date: { type: 'string', description: 'YYYY-MM-DD. Default today.' },
+        due_time: { type: 'string', description: '24-hour HH:mm (optional).' },
+        calendar: CAL_PROP,
+        notes: { type: 'string' },
+        reminder_minutes_before: REMINDER_PROP,
+      },
+      required: ['title'],
+    },
+    run: async (a, env) => {
+      const title = String(a.title ?? '').trim();
+      if (!title) throw new Error('title is required.');
+      const day = a.due_date ? date(a.due_date, 'due_date') : toDateKey(nowLocal(env));
+      const allDay = !a.due_time;
+      const start = allDay ? day : `${day}T${time(a.due_time, 'due_time')}`;
+      const h = await clock(env);
+      const item: Item = {
+        id: newId(),
+        kind: 'task',
+        title,
+        notes: a.notes ? String(a.notes) : undefined,
+        calendarId: calendarId(a.calendar),
+        start,
+        end: start,
+        allDay,
+        tz: tz(env),
+        reminders: reminders(a.reminder_minutes_before, allDay ? [0] : [DEFAULT_LEAD_MIN]),
+        done: false,
+        createdAt: toWallClock(nowLocal(env)),
+        hlc: h.now(),
+        deleted: false,
+      };
+      await save(env, [item]);
+      return `${header(env)}\nAdded ${summary(item)}`;
+    },
+  },
+  {
+    name: 'update_item',
+    title: 'Update event or task',
+    description: 'Change an existing event or task (id from get_agenda/search_items). Only the fields you pass change. Moving the start keeps the same length unless end_time is given. For repeating events this changes the whole series.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Item id (first 8 characters are enough).' },
+        title: { type: 'string' },
+        date: { type: 'string', description: 'New date YYYY-MM-DD.' },
+        start_time: { type: 'string', description: 'New start/due time HH:mm.' },
+        end_time: { type: 'string', description: 'New end time HH:mm (events).' },
+        all_day: { type: 'boolean' },
+        calendar: CAL_PROP,
+        notes: { type: 'string' },
+        reminder_minutes_before: REMINDER_PROP,
+        repeat: { ...REPEAT_PROP, description: 'New repeat rule, or {"frequency":"none"} to stop repeating.' },
+      },
+      required: ['id'],
+    },
+    run: async (a, env) => {
+      const cur = await findItem(env, a.id);
+      const next: Item = { ...cur };
+      if (a.title !== undefined) next.title = String(a.title).trim() || cur.title;
+      if (a.notes !== undefined) next.notes = String(a.notes) || undefined;
+      if (a.calendar !== undefined) next.calendarId = calendarId(a.calendar);
+      if (a.reminder_minutes_before !== undefined) next.reminders = reminders(a.reminder_minutes_before, cur.reminders);
