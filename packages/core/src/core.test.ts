@@ -104,3 +104,28 @@ describe('repo sync', () => {
     b.merge(a.changedSince(''));
     expect(a.get(item.id)?.title).toBe('Gym (back)');
     expect(b.get(item.id)?.title).toBe('Gym (back)');
+
+    b.remove(item.id);
+    a.merge(b.changedSince(''));
+    expect(a.get(item.id)).toBeUndefined();
+  });
+});
+
+describe('setup codes', () => {
+  const code = encodeSetup({ url: 'https://daybook-sync.example.workers.dev', token: 'abc123' });
+
+  it('decodes a clean code', () => {
+    expect(decodeSetup(code)).toEqual({ url: 'https://daybook-sync.example.workers.dev', token: 'abc123' });
+  });
+
+  it('finds a code pasted into the middle of an existing address', () => {
+    const messy = `https://daybook-sync.example-${code}server.workers.dev`;
+    expect(decodeSetup(messy)).toEqual({ url: 'https://daybook-sync.example.workers.dev', token: 'abc123' });
+  });
+
+  it('rejects garbage and broken addresses', () => {
+    expect(decodeSetup('hello')).toBeNull();
+    expect(validServerUrl('https://daybook-sync.daybook-daybook-setup:{"u":"x"}server.workers.dev')).toBe(false);
+    expect(validServerUrl('https://daybook-sync.example.workers.dev')).toBe(true);
+  });
+});
