@@ -487,3 +487,140 @@ const TOOLS: Tool[] = [
       const length = oldEnd.getTime() - oldStart.getTime();
       const day = a.date !== undefined ? date(a.date, 'date') : cur.start.slice(0, 10);
       const allDay = a.all_day !== undefined ? !!a.all_day : a.start_time ? false : cur.allDay;
+
+      if (cur.kind === 'task') {
+        const t = a.start_time ? time(a.start_time, 'start_time') : cur.allDay ? null : cur.start.slice(11, 16);
+        next.allDay = allDay || !t;
+        next.start = next.allDay ? day : `${day}T${t}`;
+        next.end = next.start;
+      } else if (allDay) {
+        const span = Math.max(1, Math.round(length / 86_400_000));
+        next.allDay = true;
+        next.start = day;
+        next.end = toDateKey(addDays(parseLocal(day), cur.allDay ? span : 1));
+      } else {
+        const t = a.start_time ? time(a.start_time, 'start_time') : cur.allDay ? '09:00' : cur.start.slice(11, 16);
+        const s = parseLocal(`${day}T${t}`);
+        let e: Date;
+        if (a.end_time) {
+          e = parseLocal(`${day}T${time(a.end_time, 'end_time')}`);
+          if (e <= s) e = addDays(e, 1);
+        } else e = new Date(s.getTime() + (cur.allDay ? 3_600_000 : length || 3_600_000));
+        next.allDay = false;
+        next.start = toWallClock(s);
+        next.end = toWallClock(e);
+      }
+      if (a.repeat !== undefined) {
+        next.rrule = String(a.repeat?.frequency ?? '').toLowerCase() === 'none' ? null : recurrence(a.repeat, parseLocal(next.start));
+      }
+      next.hlc = (await clock(env)).now();
+      await save(env, [next]);
+      return `${header(env)}\nUpdated ${summary(next)}`;
+    },
+  },
+  {
+    name: 'complete_task',
+    title: 'Complete task',
+    description: 'Tick off a task (or untick it with done=false).',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, done: { type: 'boolean', description: 'Default true.' } },
+      required: ['id'],
+    },
+    run: async (a, env) => {
+      const cur = await findItem(env, a.id);
+      if (cur.kind !== 'task') throw new Error(`"${cur.title}" is an event, not a task.`);
+      const next: Item = { ...cur, done: a.done === undefined ? true : !!a.done, hlc: (await clock(env)).now() };
+      await save(env, [next]);
+      return `${header(env)}\n${next.done ? 'Completed' : 'Reopened'} "${next.title}".`;
+    },
+  },
+  {
+    name: 'delete_item',
+    title: 'Delete event or task',
+    description: 'Delete an event or task. For a repeating event, pass only_date to remove just that one occurrence; otherwise the whole series is deleted.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        only_date: { type: 'string', description: 'YYYY-MM-DD of the single occurrence to remove (repeating events).' },
+      },
+      required: ['id'],
+    },
+    annotations: { destructiveHint: true },
+    run: async (a, env) => {
+      const cur = await findItem(env, a.id);
+      const h = await clock(env);
+      if (a.only_date && cur.rrule) {
+        const d = date(a.only_date, 'only_date');
+        const next: Item = { ...cur, exdates: [...new Set([...(cur.exdates ?? []), d])], hlc: h.now() };
+        await save(env, [next]);
+        return `${header(env)}\nRemoved the ${longDate(parseLocal(d))} occurrence of "${cur.title}". The rest of the series stays.`;
+      }
+      await save(env, [{ ...cur, deleted: true, hlc: h.now() }]);
+      return `${header(env)}\nDeleted "${cur.title}"${cur.rrule ? ' (whole series)' : ''}.`;
+    },
+  },
+  {
+    name: 'search_items',
+    title: 'Search',
+    description: 'Find events and tasks whose title or notes contain the text. Returns ids for update/delete.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string' },
+        include_done: { type: 'boolean', description: 'Include completed tasks. Default false.' },
+      },
+      required: ['query'],
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, env) => {
+      const q = String(a.query ?? '').trim().toLowerCase();
+      if (!q) throw new Error('query is required.');
+      const found = (await live(env))
+        .filter((i) => (a.include_done || !(i.kind === 'task' && i.done)))
+        .filter((i) => i.title.toLowerCase().includes(q) || (i.notes ?? '').toLowerCase().includes(q))
+        .sort((x, y) => x.start.localeCompare(y.start))
+        .slice(0, 25);
+      if (!found.length) return `${header(env)}\nNothing matches "${a.query}".`;
+      return [header(env), `Matches for "${a.query}":`, ...found.map((i) => `- ${summary(i)}`)].join('\n');
+    },
+  },
+  {
+    name: 'find_free_time',
+    title: 'Find free time',
+    description: 'Find free slots of at least duration_minutes on a day, between from_time and to_time (default 09:00–21:00), avoiding timed events.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        date: { type: 'string', description: 'YYYY-MM-DD.' },
+        duration_minutes: { type: 'integer', description: 'Default 60.' },
+        from_time: { type: 'string', description: 'HH:mm, default 09:00.' },
+        to_time: { type: 'string', description: 'HH:mm, default 21:00.' },
+      },
+      required: ['date'],
+    },
+    annotations: { readOnlyHint: true },
+    run: async (a, env) => {
+      const day = date(a.date, 'date');
+      const need = Math.max(5, Math.round(Number(a.duration_minutes) || 60)) * 60_000;
+      let from = parseLocal(`${day}T${a.from_time ? time(a.from_time, 'from_time') : '09:00'}`);
+      const to = parseLocal(`${day}T${a.to_time ? time(a.to_time, 'to_time') : '21:00'}`);
+      const now = nowLocal(env);
+      if (toDateKey(now) === day && now > from) from = new Date(Math.ceil(now.getTime() / 900_000) * 900_000);
+      const busy = expand(await live(env), parseLocal(day), addDays(parseLocal(day), 1))
+        .filter((o) => !o.allDay && o.item.kind === 'event')
+        .map((o) => [o.start.getTime(), o.end.getTime()] as const)
+        .sort((x, y) => x[0] - y[0]);
+      const free: string[] = [];
+      let cursor = from.getTime();
+      for (const [s, e] of busy) {
+        if (s - cursor >= need && s > cursor) free.push(`${hhmm(new Date(cursor))}–${hhmm(new Date(Math.min(s, to.getTime())))}`);
+        cursor = Math.max(cursor, e);
+        if (cursor >= to.getTime()) break;
+      }
+      if (to.getTime() - cursor >= need) free.push(`${hhmm(new Date(cursor))}–${hhmm(to)}`);
+      return `${header(env)}\nFree on ${longDate(parseLocal(day))}: ${free.length ? free.join(', ') : 'no slot that long'}.`;
+    },
+  },
+];
