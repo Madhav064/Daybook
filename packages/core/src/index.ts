@@ -4,3 +4,4 @@ export * from './hlc';
 export * from './recurrence';
 export * from './repo';
 export * from './reminders';
+export * from './sync';
