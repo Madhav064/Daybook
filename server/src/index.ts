@@ -105,3 +105,36 @@ function isItem(x: unknown): x is { id: string; hlc: string } {
     o.hlc.length <= 128
   );
 }
+
+/** Constant-time comparison of the bearer token. */
+async function authorized(req: Request, secret: string): Promise<boolean> {
+  const header = req.headers.get('Authorization') ?? '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  return sameSecret(token, secret);
+}
+
+async function sameSecret(given: string, secret: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(given)),
+    crypto.subtle.digest('SHA-256', enc.encode(secret)),
+  ]);
+  return crypto.subtle.timingSafeEqual(a, b);
+}
+
+function json(data: unknown, status = 200): Response {
+  return cors(
+    new Response(JSON.stringify(data), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  );
+}
+
+function cors(res: Response): Response {
+  res.headers.set('Access-Control-Allow-Origin', '*');
+  res.headers.set('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
+  res.headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  res.headers.set('Access-Control-Max-Age', '86400');
+  return res;
+}
