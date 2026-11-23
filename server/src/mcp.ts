@@ -253,3 +253,51 @@ function describeOcc(o: Occurrence): string {
   ];
   return '- ' + bits.filter(Boolean).join(' · ') + (i.notes ? `\n  notes: ${i.notes}` : '');
 }
+
+function summary(i: Item): string {
+  const s = parseLocal(i.start);
+  const e = parseLocal(i.end || i.start);
+  const when = i.kind === 'task'
+    ? `due ${longDate(s)}${i.allDay ? '' : ` at ${hhmm(s)}`}`
+    : i.allDay
+      ? `${longDate(s)}${toDateKey(addDays(e, -1)) !== toDateKey(s) ? ` to ${longDate(addDays(e, -1))}` : ''}, all day`
+      : `${longDate(s)}, ${hhmm(s)}–${hhmm(e)}`;
+  const rem = i.reminders.length ? `reminder ${describeLead(i.reminders[0]).toLowerCase()}` : 'no reminder';
+  const rep = i.rrule ? `, ${describeRecurrence(i.rrule, s).toLowerCase()}` : '';
+  return `"${i.title}" (${i.kind}) — ${when}${rep} — ${calendarName(i.calendarId)} calendar, ${rem}. id ${i.id.slice(0, 8)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Tools
+// ---------------------------------------------------------------------------
+
+interface Tool {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations?: Record<string, unknown>;
+  run: (args: any, env: Env) => Promise<string>;
+}
+
+const CAL_PROP = {
+  type: 'string',
+  enum: DEFAULT_CALENDARS.map((c) => c.name),
+  description: 'Which calendar (colour). Default Personal.',
+};
+const REMINDER_PROP = {
+  type: 'integer',
+  description: 'Minutes before to remind (0 = at the time, -1 = none). Default 2 (two minutes before); all-day items default to none for events, 09:00 for tasks.',
+};
+const REPEAT_PROP = {
+  type: 'object',
+  description: 'Make it repeat.',
+  properties: {
+    frequency: { type: 'string', enum: ['daily', 'weekly', 'monthly', 'yearly'] },
+    interval: { type: 'integer', description: 'Every N days/weeks/… Default 1.' },
+    weekdays: { type: 'array', items: { type: 'string' }, description: 'For weekly: e.g. ["Monday","Wednesday"].' },
+    until: { type: 'string', description: 'Last date YYYY-MM-DD (inclusive).' },
+    count: { type: 'integer', description: 'Number of times.' },
+  },
+  required: ['frequency'],
+};
