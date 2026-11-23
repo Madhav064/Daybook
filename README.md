@@ -87,3 +87,35 @@ Your data stays yours: the server is a private one you deploy to your own free C
 ---
 
 ## Using it
+
+- **Add something:** press **N** (laptop) or the **+** button (phone).
+- **Move around:** **←/→** to change week, **T** for today, **D / W / M** for day/week/month.
+- **Pair your phone:** on the laptop click the sync status (bottom-left) → scan the QR code from the phone's *Settings → Scan code from laptop*.
+- **Ask Claude:** add the Daybook connector in Claude's *Settings → Connectors*, then say things like:
+  - "What's on my calendar this week?"
+  - "Add gym every Monday, Wednesday and Friday at 7am"
+  - "Move my dentist appointment to 5pm"
+  - "When am I free on Thursday afternoon?"
+
+---
+
+## Built with
+
+- **React + TypeScript** for the laptop app, wrapped as a native Windows app with **Tauri (Rust)**
+- **React Native (Expo)** for the Android app and its home-screen widget
+- **SQLite** on every device for offline storage
+- **Cloudflare Workers + D1** for the sync server and the Claude connector (**Model Context Protocol**)
+- One shared TypeScript package for the calendar logic (repeats, reminders, sync), with tests
+
+```
+packages/core   shared calendar logic (events, repeats, reminders, sync) + tests
+apps/desktop    Windows app (React + Tauri) and the desktop widget
+apps/mobile     Android app (React Native / Expo) and the home-screen widget
+server          sync server + Claude connector (Cloudflare Worker)
+```
+
+---
+
+## Run it yourself
+
+You'll need **Node.js 22+**, **Rust** (for the Windows app) and **Android Studio** (for the phone app).
