@@ -66,3 +66,84 @@ export async function ensureExactAlarms(): Promise<boolean> {
     return false;
   }
 }
+
+let pending: Promise<void> | null = null;
+let again = false;
+
+export function rescheduleReminders(): Promise<void> {
+  if (pending) {
+    again = true;
+    return pending;
+  }
+  pending = (async () => {
+    try {
+      const { granted } = await Notifications.getPermissionsAsync();
+      if (!granted) return;
+      const now = new Date();
+      const until = new Date(now.getTime() + HORIZON_DAYS * 86_400_000);
+      // Look a little into the past too: phones (OnePlus especially) deliver
+      // alarms up to a few minutes late, and those must not be thrown away.
+      const due = dueReminders(repo.all(), new Date(now.getTime() - LOOKBACK_MS), until).slice(0, MAX_SCHEDULED);
+
+      // "Alarm clock" delivery is never delayed by battery saving (OnePlus otherwise
+      // holds reminders back by a minute or two). Can be turned off in Settings.
+      const exact = (await repo.getMeta(EXACT_KEY)) !== 'false';
+      const delivery = exact ? 'alarmClock' : 'bestEffort';
+
+      const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+      const scheduledIds = new Set(scheduled.map((n) => n.identifier));
+      const handled: Record<string, number> = JSON.parse((await repo.getMeta(HANDLED_KEY)) || '{}');
+      const wanted = new Set<string>();
+
+      for (const r of due) {
+        const { item, start, end, allDay } = r.occurrence;
+        // The id changes when the title/time changes, so edits replace the old reminder.
+        const id = reminderId(r.id, `${item.title}|${start.getTime()}|${r.minutesBefore}|${delivery}`);
+        wanted.add(id);
+        if (scheduledIds.has(id)) continue; // already set: leave it alone
+
+        const when = allDay ? 'today' : fmtTime(start);
+        const body =
+          item.kind === 'task'
+            ? `Task due ${allDay ? 'today' : `at ${when}`}`
+            : r.minutesBefore === 0
+              ? `Starting now · ${when}`
+              : `${describeLead(r.minutesBefore).replace(' before', '')} · ${when}`;
+        const content = { title: item.title || 'Untitled', body, data: { id: item.id, date: r.occurrence.date } };
+
+        if (r.at > now) {
+          await Notifications.scheduleNotificationAsync({
+            identifier: id,
+            content,
+            trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: r.at, channelId: CHANNEL, delivery },
+          });
+          handled[id] = r.at.getTime();
+        } else if (!handled[id] && (item.kind === 'task' || end > now)) {
+          // Arrived after its time (e.g. added from the laptop or Claude moments before):
+          // show it now rather than never.
+          await Notifications.scheduleNotificationAsync({ identifier: id, content: { ...content }, trigger: null });
+          handled[id] = r.at.getTime();
+        }
+      }
+
+      // Remove reminders for things that were deleted, moved or renamed.
+      for (const n of scheduled) {
+        if (!wanted.has(n.identifier)) await Notifications.cancelScheduledNotificationAsync(n.identifier);
+      }
+
+      // Forget handled reminders after two days.
+      const cutoff = now.getTime() - 2 * 86_400_000;
+      for (const [k, at] of Object.entries(handled)) if (at < cutoff) delete handled[k];
+      await repo.setMeta(HANDLED_KEY, JSON.stringify(handled));
+    } catch (e) {
+      console.warn('reminders', e);
+    } finally {
+      pending = null;
+      if (again) {
+        again = false;
+        void rescheduleReminders();
+      }
+    }
+  })();
+  return pending;
+}
