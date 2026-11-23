@@ -44,3 +44,46 @@ Google Calendar kept showing sync errors and didn't work well offline. I wanted 
 | Week view | Dark mode |
 |---|---|
 | ![Week view](docs/screenshots/desktop-week-light.png) | ![Dark mode](docs/screenshots/desktop-week-dark.png) |
+
+| Month view | Adding an event |
+|---|---|
+| ![Month view](docs/screenshots/desktop-month-light.png) | ![Editor](docs/screenshots/desktop-editor.png) |
+
+**Desktop widget** — sits on your wallpaper; resize it and it adapts:
+
+| Agenda | Wide (month + agenda), dark |
+|---|---|
+| <img src="docs/screenshots/widget-light.png" width="260" alt="Desktop widget"> | <img src="docs/screenshots/widget-wide-dark.png" width="480" alt="Wide desktop widget in dark mode"> |
+
+### Phone (Android)
+
+| Day | Month | Tasks | Editor | Dark |
+|---|---|---|---|---|
+| <img src="docs/screenshots/phone-day-light.png" width="170" alt="Day view"> | <img src="docs/screenshots/phone-month-light.png" width="170" alt="Month view"> | <img src="docs/screenshots/phone-tasks-light.png" width="170" alt="Tasks"> | <img src="docs/screenshots/phone-editor-light.png" width="170" alt="Editor"> | <img src="docs/screenshots/phone-day-dark.png" width="170" alt="Dark mode"> |
+
+> 🎬 A video demo is coming soon.
+
+---
+
+## How it works (in plain words)
+
+```
+   Laptop app  ─┐                         ┌─  Phone app
+  (works offline)│   ←  sync when online → │ (works offline)
+                 └──►  Your sync server  ◄─┘
+                        (Cloudflare, free)
+                              ▲
+                              │  "add dentist Friday 4pm"
+                            Claude
+```
+
+1. **Each device keeps the full calendar** in a small local database. Nothing waits on the network.
+2. **When there's internet**, each device sends its changes to your own tiny server and picks up changes from the others.
+3. **If two devices change the same thing offline**, the most recent change wins — no conflicts to resolve.
+4. **Claude talks to the same server**, so anything you ask Claude to add shows up on your laptop and phone.
+
+Your data stays yours: the server is a private one you deploy to your own free Cloudflare account, protected by a secret key.
+
+---
+
+## Using it
