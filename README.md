@@ -8,6 +8,17 @@ Daybook keeps your whole calendar on your own devices, so it opens instantly and
 
 ---
 
+## Download
+
+Get the latest version from the **[Releases page](https://github.com/Madhav064/Daybook/releases/latest)**:
+
+- 🖥️ **Windows 10/11:** `Daybook-…-windows-x64-setup.exe`. Run it. If Windows says "Windows protected your PC", click **More info → Run anyway**.
+- 📱 **Android:** `Daybook-…-android.apk`. Open it on your phone and allow installing from your browser or Files app.
+
+Both work on their own straight away. Sync and the Claude connector are optional and need your own small server (see [Run it yourself](#run-it-yourself)).
+
+---
+
 ## Why I built it
 
 Google Calendar kept showing sync errors and didn't work well offline. I wanted something that:
