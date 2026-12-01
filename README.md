@@ -4,7 +4,7 @@
 
 Daybook keeps your whole calendar on your own devices, so it opens instantly and works without internet. When you're online, your laptop and phone quietly sync. It lives on your desktop wallpaper and your phone's home screen as a widget, reminds you two minutes before things start, and you can just *tell* Claude: "add dentist on Friday at 4".
 
-![Daybook week view](docs/screenshots/desktop-week-light.png)
+https://github.com/user-attachments/assets/9f6a136e-c046-49ab-9923-c92817073f79
 
 ---
 
@@ -72,7 +72,6 @@ Google Calendar kept showing sync errors and didn't work well offline. I wanted 
 |---|---|---|---|---|
 | <img src="docs/screenshots/phone-day-light.png" width="170" alt="Day view"> | <img src="docs/screenshots/phone-month-light.png" width="170" alt="Month view"> | <img src="docs/screenshots/phone-tasks-light.png" width="170" alt="Tasks"> | <img src="docs/screenshots/phone-editor-light.png" width="170" alt="Editor"> | <img src="docs/screenshots/phone-day-dark.png" width="170" alt="Dark mode"> |
 
-> 🎬 A video demo is coming soon.
 
 ---
 
@@ -163,7 +162,7 @@ The Claude connector link is then `https://<your-worker>.workers.dev/mcp/<MCP_SE
 
 ## Roadmap
 
-- [ ] Video demo
+- [x] Video demo
 - [ ] Edit a single occurrence of a repeating event
 - [ ] Instant phone updates (push) when something changes on the laptop
 - [ ] Import from Google Calendar
