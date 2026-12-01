@@ -36,3 +36,6 @@ apps/mobile/LICENSE
 .DS_Store
 Thumbs.db
 *.log
+
+# Rendered demo videos (too big for git; they live in Releases / README uploads)
+video/*.mp4
