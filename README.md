@@ -171,3 +171,5 @@ The Claude connector link is then `https://<your-worker>.workers.dev/mcp/<MCP_SE
 ---
 
 Made by **Madhav Raj**.
+
+Released under the [MIT License](LICENSE).
