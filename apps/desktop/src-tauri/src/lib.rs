@@ -97,20 +97,24 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Turn "start with Windows" on the first time a release build runs.
+/// Turn "start with Windows" on the first time a release build runs, and on
+/// every later start re-point it at this exe, so moving or reinstalling Daybook
+/// never leaves a startup entry aimed at a file that isn't there.
 /// (Not in dev builds: those need the dev server running.)
-fn enable_autostart_once(app: &AppHandle) {
+fn sync_autostart(app: &AppHandle) {
     if cfg!(debug_assertions) {
         return;
     }
+    let al = app.autolaunch();
     let Ok(dir) = app.path().app_config_dir() else { return };
     let marker = dir.join("autostart-initialised");
-    if marker.exists() {
-        return;
+    if !marker.exists() {
+        let _ = al.enable();
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(marker, b"1");
+    } else if al.is_enabled().unwrap_or(false) {
+        let _ = al.enable();
     }
-    let _ = app.autolaunch().enable();
-    let _ = std::fs::create_dir_all(&dir);
-    let _ = std::fs::write(marker, b"1");
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -131,7 +135,7 @@ pub fn run() {
             let handle = app.handle();
             create_widget(handle)?;
             build_tray(handle)?;
-            enable_autostart_once(handle);
+            sync_autostart(handle);
             if !std::env::args().any(|a| a == BACKGROUND_ARG) {
                 show_main(handle);
             }
