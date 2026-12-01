@@ -72,7 +72,6 @@ Google Calendar kept showing sync errors and didn't work well offline. I wanted 
 |---|---|---|---|---|
 | <img src="docs/screenshots/phone-day-light.png" width="170" alt="Day view"> | <img src="docs/screenshots/phone-month-light.png" width="170" alt="Month view"> | <img src="docs/screenshots/phone-tasks-light.png" width="170" alt="Tasks"> | <img src="docs/screenshots/phone-editor-light.png" width="170" alt="Editor"> | <img src="docs/screenshots/phone-day-dark.png" width="170" alt="Dark mode"> |
 
-
 ---
 
 ## How it works (in plain words)
