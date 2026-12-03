@@ -1,6 +1,6 @@
 [package]
 name = "daybook"
-version = "0.1.0"
+version = "0.1.1"
 description = "Daybook — an offline-first personal calendar"
 edition = "2021"
 
