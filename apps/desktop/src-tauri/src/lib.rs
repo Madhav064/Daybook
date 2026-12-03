@@ -8,9 +8,6 @@ use tauri::{
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_window_state::StateFlags;
 
-/// Passed by the "start with Windows" entry so the app starts quietly in the tray.
-const BACKGROUND_ARG: &str = "--background";
-
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -99,7 +96,8 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
 /// Turn "start with Windows" on the first time a release build runs, and on
 /// every later start re-point it at this exe, so moving or reinstalling Daybook
-/// never leaves a startup entry aimed at a file that isn't there.
+/// never leaves a startup entry aimed at a file that isn't there. (That rewrite
+/// also replaces older entries that still pass `--background`.)
 /// (Not in dev builds: those need the dev server running.)
 fn sync_autostart(app: &AppHandle) {
     if cfg!(debug_assertions) {
@@ -124,7 +122,8 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BACKGROUND_ARG])))
+        // The startup entry has no arguments: signing in opens Daybook like a normal launch.
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         // Remember window sizes/positions (but not whether they were hidden).
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -136,9 +135,7 @@ pub fn run() {
             create_widget(handle)?;
             build_tray(handle)?;
             sync_autostart(handle);
-            if !std::env::args().any(|a| a == BACKGROUND_ARG) {
-                show_main(handle);
-            }
+            show_main(handle);
             Ok(())
         })
         .on_window_event(|window, event| {
