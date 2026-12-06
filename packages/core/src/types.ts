@@ -52,6 +52,14 @@ export interface Item {
   /** Repeating tasks: occurrence dates ("YYYY-MM-DD") that are ticked off. */
   doneDates?: string[];
 
+  /**
+   * Set on a single day of a repeating item that was edited on its own: the
+   * series it came from and the date it replaced (that date is in the
+   * series' `exdates`). Deleting the series deletes these copies too.
+   */
+  seriesId?: string;
+  originalDate?: string;
+
   createdAt: string;
   hlc: string;
   deleted: boolean;

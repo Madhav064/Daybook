@@ -16,12 +16,14 @@ import {
   DEFAULT_LEAD_MIN,
   describeLead,
   describeRecurrence,
+  detachPatch,
   donePatch,
   expand,
   Hlc,
   isDone,
   isOverdue,
   newId,
+  occurrenceCopy,
   parseLocal,
   toDateKey,
   toWallClock,
@@ -78,7 +80,7 @@ async function dispatch(msg: RpcRequest, env: Env) {
         return rpcResult(msg.id, {
           protocolVersion: SUPPORTED_PROTOCOLS.includes(asked) ? asked : SUPPORTED_PROTOCOLS[0],
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: 'daybook', title: 'Daybook calendar', version: '0.1.0' },
+          serverInfo: { name: 'daybook', title: 'Daybook calendar', version: '0.2.0' },
           instructions:
             "Daybook is the user's personal calendar and task list. Use get_agenda to see what's planned, " +
             'add_event for things at a time, add_task for to-dos, and the update/delete/complete tools with ids ' +
@@ -460,11 +462,12 @@ const TOOLS: Tool[] = [
   {
     name: 'update_item',
     title: 'Update event or task',
-    description: 'Change an existing event or task (id from get_agenda/search_items). Only the fields you pass change. Moving the start keeps the same length unless end_time is given. For repeating events this changes the whole series.',
+    description: 'Change an existing event or task (id from get_agenda/search_items). Only the fields you pass change. Moving the start keeps the same length unless end_time is given. For a repeating event or task, pass only_date to change just that one day (it becomes its own item with a new id; the rest of the series stays); without only_date the whole series changes.',
     inputSchema: {
       type: 'object',
       properties: {
         id: { type: 'string', description: 'Item id (first 8 characters are enough).' },
+        only_date: { type: 'string', description: 'YYYY-MM-DD of the single occurrence to change (repeating items). date then moves just that day.' },
         title: { type: 'string' },
         date: { type: 'string', description: 'New date YYYY-MM-DD.' },
         start_time: { type: 'string', description: 'New start/due time HH:mm.' },
@@ -478,7 +481,11 @@ const TOOLS: Tool[] = [
       required: ['id'],
     },
     run: async (a, env) => {
-      const cur = await findItem(env, a.id);
+      const found = await findItem(env, a.id);
+      // One day of a series: edit a standalone copy of that day and skip the day in the series.
+      const day1 = a.only_date && found.rrule ? date(a.only_date, 'only_date') : null;
+      if (day1 && a.repeat !== undefined) throw new Error('repeat changes the whole series; leave out only_date to change it.');
+      const cur = day1 ? occurrenceCopy(found, day1) : found;
       const next: Item = { ...cur };
       if (a.title !== undefined) next.title = String(a.title).trim() || cur.title;
       if (a.notes !== undefined) next.notes = String(a.notes) || undefined;
@@ -516,7 +523,12 @@ const TOOLS: Tool[] = [
       if (a.repeat !== undefined) {
         next.rrule = String(a.repeat?.frequency ?? '').toLowerCase() === 'none' ? null : recurrence(a.repeat, parseLocal(next.start));
       }
-      next.hlc = (await clock(env)).now();
+      const h = await clock(env);
+      next.hlc = h.now();
+      if (day1) {
+        await save(env, [{ ...found, ...detachPatch(found, day1), hlc: h.now() }, next]);
+        return `${header(env)}\nChanged only the ${longDate(parseLocal(day1))} occurrence; the rest of the series stays. Now ${summary(next)}`;
+      }
       await save(env, [next]);
       return `${header(env)}\nUpdated ${summary(next)}`;
     },
@@ -548,7 +560,7 @@ const TOOLS: Tool[] = [
   {
     name: 'delete_item',
     title: 'Delete event or task',
-    description: 'Delete an event or task. For a repeating event, pass only_date to remove just that one occurrence; otherwise the whole series is deleted.',
+    description: 'Delete an event or task. For a repeating event, pass only_date to remove just that one occurrence; otherwise the whole series is deleted, including any days of it that were changed on their own.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -567,7 +579,9 @@ const TOOLS: Tool[] = [
         await save(env, [next]);
         return `${header(env)}\nRemoved the ${longDate(parseLocal(d))} occurrence of "${cur.title}". The rest of the series stays.`;
       }
-      await save(env, [{ ...cur, deleted: true, hlc: h.now() }]);
+      // A whole series goes together with the days of it that were edited on their own.
+      const copies = (await live(env)).filter((i) => i.seriesId === cur.id);
+      await save(env, [cur, ...copies].map((i) => ({ ...i, deleted: true, hlc: h.now() })));
       return `${header(env)}\nDeleted "${cur.title}"${cur.rrule ? ' (whole series)' : ''}.`;
     },
   },

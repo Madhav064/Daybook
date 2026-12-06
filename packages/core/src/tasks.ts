@@ -1,6 +1,7 @@
-import type { Item, Occurrence } from './types';
+import type { Item, Occurrence, Recurrence } from './types';
 import { expandItem } from './recurrence';
-import { addDays, parseLocal, startOfDay } from './dates';
+import { addDays, diffDays, parseLocal, startOfDay, toDateKey, toWallClock } from './dates';
+import { newId } from './hlc';
 
 /**
  * Whether a task is ticked off. A one-off task has a single `done` flag; a
@@ -42,4 +43,66 @@ export function listOccurrence(item: Item, now: Date = new Date()): Occurrence |
   }
   const d = parseLocal(item.start);
   return { item, key: item.id, date: item.start.slice(0, 10), start: d, end: d, allDay: item.allDay };
+}
+
+/** Start and end of one occurrence of an item, as wall-clock strings (the series' times moved to `date`). */
+export function occurrenceTimes(item: Item, date: string): { start: string; end: string } {
+  const shift = diffDays(parseLocal(item.start.slice(0, 10)), parseLocal(date));
+  const move = (s: string) => toDateKey(addDays(parseLocal(s.slice(0, 10)), shift)) + s.slice(10);
+  const start = move(item.start);
+  return { start, end: item.kind === 'task' ? start : move(item.end || item.start) };
+}
+
+/**
+ * One day of a repeating item as a standalone item with no repeat rule: what
+ * gets saved when that day is edited on its own. It keeps whether the day
+ * was ticked off and points back to its series.
+ */
+export function occurrenceCopy(series: Item, date: string): Item {
+  const { rrule: _r, exdates: _e, doneDates: _d, done: _done, ...rest } = series;
+  const copy: Item = {
+    ...rest,
+    ...occurrenceTimes(series, date),
+    id: newId(),
+    rrule: null,
+    seriesId: series.id,
+    originalDate: date,
+    createdAt: toWallClock(new Date()),
+  };
+  if (series.kind === 'task') copy.done = isDone(series, date);
+  return copy;
+}
+
+/** The change to a series that hands `date` over to an edited copy: skip that day and forget its tick. */
+export function detachPatch(series: Item, date: string): Partial<Item> {
+  const patch: Partial<Item> = { exdates: [...new Set([...(series.exdates ?? []), date])].sort() };
+  if (series.doneDates?.includes(date)) patch.doneDates = series.doneDates.filter((d) => d !== date);
+  return patch;
+}
+
+/**
+ * Applies an edit made on one day of a series to the whole series: the series
+ * moves by the same number of days the user moved that day, and takes the new
+ * times. A weekly rule's weekdays move along unless the rule itself changed.
+ */
+export function shiftSeries(
+  series: Item,
+  date: string,
+  fields: { start: string; end: string; rrule?: Recurrence | null },
+): { start: string; end: string; rrule: Recurrence | null } {
+  const newDay = fields.start.slice(0, 10);
+  const rrule = fields.rrule === undefined ? series.rrule ?? null : fields.rrule;
+  // Stopping the repeat keeps the item on the day the user is looking at.
+  if (!rrule) return { start: fields.start, end: fields.end, rrule: null };
+  const shift = diffDays(parseLocal(date), parseLocal(newDay));
+  const startDay = toDateKey(addDays(parseLocal(series.start.slice(0, 10)), shift));
+  const endSpan = diffDays(parseLocal(newDay), parseLocal((fields.end || fields.start).slice(0, 10)));
+  const start = startDay + fields.start.slice(10);
+  const end = toDateKey(addDays(parseLocal(startDay), endSpan)) + (fields.end || fields.start).slice(10);
+  let rule = rrule;
+  const sameRule = JSON.stringify(rrule) === JSON.stringify(series.rrule ?? null);
+  if (sameRule && shift % 7 !== 0 && rule.freq === 'weekly' && rule.byWeekday?.length) {
+    rule = { ...rule, byWeekday: rule.byWeekday.map((d) => (((d + shift) % 7) + 7) % 7) };
+  }
+  return { start, end, rrule: rule };
 }

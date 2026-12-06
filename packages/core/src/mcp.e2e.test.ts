@@ -4,7 +4,7 @@
  * Plays Claude (MCP calls) and a phone (Repo + SyncClient) at the same time.
  */
 import { describe, expect, it } from 'vitest';
-import { Repo, SyncClient, type Item, type StorageAdapter } from './index';
+import { DEFAULT_LEAD_MIN, Repo, SyncClient, type Item, type StorageAdapter } from './index';
 
 const MCP = process.env.MCP_URL;
 const SYNC = process.env.SYNC_URL;
@@ -79,7 +79,7 @@ describe.skipIf(!MCP || !SYNC)('Claude connector', () => {
     expect(onPhone.title).toBe(`Dentist ${tag}`);
     expect(onPhone.start).toBe('2026-12-04T16:00');
     expect(onPhone.calendarId).toBe('health');
-    expect(onPhone.reminders).toEqual([10]);
+    expect(onPhone.reminders).toEqual([DEFAULT_LEAD_MIN]);
 
     // Agenda and search show it
     expect((await call('get_agenda', { start_date: '2026-12-04', days: 1 })).text).toContain(`Dentist ${tag}`);
@@ -132,5 +132,37 @@ describe.skipIf(!MCP || !SYNC)('Claude connector', () => {
     const after = (await call('get_agenda', { start_date: '2026-12-07', days: 7 })).text;
     expect(after.split(`Gym ${tag}`).length - 1).toBe(2);
     await call('delete_item', { id });
+  });
+
+  it('changes one day of a series, and deleting the series takes that day too', async () => {
+    const phone = new Repo(new MemStore());
+    await phone.init();
+    const sync = new SyncClient(phone, async () => ({ url: SYNC!, token: TOKEN }));
+    const tag = Math.random().toString(36).slice(2, 7);
+    const r = await call('add_event', {
+      title: `Swim ${tag}`, date: '2026-12-07', start_time: '07:00', duration_minutes: 60,
+      repeat: { frequency: 'daily' },
+    });
+    const id = idIn(r.text);
+
+    // "Move Wednesday's swim to 8am"
+    const moved = await call('update_item', { id, only_date: '2026-12-09', start_time: '08:00', title: `Swim late ${tag}` });
+    expect(moved.isError).toBe(false);
+    expect(moved.text).toContain('08:00–09:00');
+    const copyId = idIn(moved.text.split('Now ')[1]);
+    expect(copyId).not.toBe(id);
+
+    const week = (await call('get_agenda', { start_date: '2026-12-07', days: 5 })).text;
+    expect(week.split(`Swim ${tag}`).length - 1).toBe(4);
+    expect(week.split(`Swim late ${tag}`).length - 1).toBe(1);
+
+    await sync.syncNow();
+    const copy = phone.all().find((i) => i.id.startsWith(copyId))!;
+    expect(copy).toMatchObject({ start: '2026-12-09T08:00', rrule: null, originalDate: '2026-12-09' });
+
+    await call('delete_item', { id });
+    expect((await call('search_items', { query: tag })).text).toContain('Nothing matches');
+    await sync.syncNow();
+    expect(phone.all().filter((i) => i.title.includes(tag))).toEqual([]);
   });
 });

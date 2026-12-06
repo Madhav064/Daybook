@@ -12,8 +12,10 @@ https://github.com/user-attachments/assets/9f6a136e-c046-49ab-9923-c92817073f79
 
 Get the latest version from the **[Releases page](https://github.com/Madhav064/Daybook/releases/latest)**:
 
-- 🖥️ **Windows 10/11:** `Daybook-…-windows-x64-setup.exe`. Run it. If Windows says "Windows protected your PC", click **More info → Run anyway**.
-- 📱 **Android:** `Daybook-…-android.apk`. Open it on your phone and allow installing from your browser or Files app.
+- 🖥️ **Windows 10/11:** [`Daybook-…-windows-x64-setup.exe`](https://github.com/Madhav064/Daybook/releases/latest). Run it. If Windows says "Windows protected your PC", click **More info → Run anyway**.
+- 📱 **Android:** [`Daybook-…-android.apk`](https://github.com/Madhav064/Daybook/releases/latest). Open it on your phone and allow installing from your browser or Files app.
+
+Both apps share one version number, and each release has both files. Coming from Android 0.1.x? Uninstall the old app once before installing 0.2.0 or later (it was signed with a different key), then pair it with your laptop again; your events come back from your sync server.
 
 Both work on their own straight away. Sync and the Claude connector are optional and need your own small server (see [Run it yourself](#run-it-yourself)).
 
@@ -144,6 +146,10 @@ npx expo prebuild --platform android
 cd android && ./gradlew assembleRelease
 ```
 
+Without a signing key of your own the APK is signed with the standard debug key, which is fine for your own phone. To sign with a real key, put `DAYBOOK_UPLOAD_STORE_FILE`, `DAYBOOK_UPLOAD_KEY_ALIAS`, `DAYBOOK_UPLOAD_STORE_PASSWORD` and `DAYBOOK_UPLOAD_KEY_PASSWORD` in `~/.gradle/gradle.properties` (see `apps/mobile/plugins/withReleaseSigning.js`).
+
+**Making a release:** set the new version in both apps (and raise `expo.android.versionCode` in `apps/mobile/app.json`), write the notes in `docs/releases/v<version>.md`, commit, then run `scripts/release.ps1`. It builds the installer and the APK from that commit and puts them in a draft GitHub release.
+
 **Sync server** (from `server`, needs a free Cloudflare account):
 
 ```bash
@@ -162,8 +168,7 @@ The Claude connector link is then `https://<your-worker>.workers.dev/mcp/<MCP_SE
 ## Roadmap
 
 - [x] Video demo
-- [ ] Edit a single occurrence of a repeating event
-- [ ] Instant phone updates (push) when something changes on the laptop
+- [x] Edit a single occurrence of a repeating event
 - [ ] Import from Google Calendar
 
 ---

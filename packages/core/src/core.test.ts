@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeSetup, dueReminders, encodeSetup, expand, isDone, isOverdue, listOccurrence, parseLocal, Repo, toDateKey, validServerUrl, type Item, type StorageAdapter } from './index';
+import { decodeSetup, dueReminders, encodeSetup, expand, isDone, isOverdue, listOccurrence, occurrenceTimes, parseLocal, Repo, shiftSeries, toDateKey, validServerUrl, type Item, type StorageAdapter } from './index';
 
 const base = (over: Partial<Item>): Item => ({
   id: 'x',
@@ -141,6 +141,117 @@ describe('repeating tasks', () => {
     const t = base({ kind: 'task', start: '2026-01-05T09:00', end: '2026-01-05T09:00', reminders: [0], rrule: { freq: 'daily', interval: 1 }, doneDates: ['2026-01-06'] });
     const due = dueReminders([t], parseLocal('2026-01-05T08:00'), parseLocal('2026-01-07T10:00'));
     expect(due.map((r) => r.occurrence.date)).toEqual(['2026-01-05', '2026-01-07']);
+  });
+});
+
+describe('editing one day of a repeating item', () => {
+  const week = (repo: Repo) =>
+    expand(repo.all(), parseLocal('2026-01-05'), parseLocal('2026-01-10')).map((o) => `${o.date} ${o.item.title} ${o.start.getHours()}`);
+
+  async function setup() {
+    const repo = new Repo(new MemStore());
+    await repo.init();
+    const ev = repo.create({ kind: 'event', title: 'Standup', start: '2026-01-05T09:00', end: '2026-01-05T09:15', rrule: { freq: 'daily', interval: 1 } });
+    return { repo, ev };
+  }
+
+  it('changes only that day and leaves the others alone', async () => {
+    const { repo, ev } = await setup();
+    const copy = repo.editOccurrence(ev.id, '2026-01-07', { title: 'Standup (late)', start: '2026-01-07T11:00', end: '2026-01-07T11:15' })!;
+    expect(week(repo)).toEqual([
+      '2026-01-05 Standup 9',
+      '2026-01-06 Standup 9',
+      '2026-01-07 Standup (late) 11',
+      '2026-01-08 Standup 9',
+      '2026-01-09 Standup 9',
+    ]);
+    expect(copy).toMatchObject({ seriesId: ev.id, originalDate: '2026-01-07', rrule: null });
+    expect(repo.get(ev.id)?.exdates).toEqual(['2026-01-07']);
+
+    // Opening the edited day again is a plain edit of the copy.
+    repo.editOccurrence(copy.id, '2026-01-07', { title: 'Standup (later)' });
+    expect(repo.all()).toHaveLength(2);
+    expect(repo.get(copy.id)?.title).toBe('Standup (later)');
+  });
+
+  it('keeps the series times when only the title changes', async () => {
+    const { repo, ev } = await setup();
+    const copy = repo.editOccurrence(ev.id, '2026-01-08', { title: 'Retro' })!;
+    expect([copy.start, copy.end]).toEqual(['2026-01-08T09:00', '2026-01-08T09:15']);
+    expect(occurrenceTimes(repo.get(ev.id)!, '2026-01-08')).toEqual({ start: '2026-01-08T09:00', end: '2026-01-08T09:15' });
+  });
+
+  it('carries over whether a repeating task was done that day', async () => {
+    const repo = new Repo(new MemStore());
+    await repo.init();
+    const t = repo.create({ kind: 'task', title: 'Read', start: '2026-01-05', end: '2026-01-05', allDay: true, rrule: { freq: 'daily', interval: 1 } });
+    repo.toggleDone(t.id, '2026-01-06');
+    const copy = repo.editOccurrence(t.id, '2026-01-06', { title: 'Read ch. 3' })!;
+    expect(copy.done).toBe(true);
+    expect(repo.get(t.id)?.doneDates).toEqual([]);
+    expect(repo.editOccurrence(t.id, '2026-01-07', { title: 'Read ch. 4' })!.done).toBe(false);
+  });
+
+  it('deleting the series deletes its edited days', async () => {
+    const { repo, ev } = await setup();
+    const copy = repo.editOccurrence(ev.id, '2026-01-07', { title: 'Moved' })!;
+    const other = repo.create({ kind: 'event', title: 'Other', start: '2026-01-07T15:00', end: '2026-01-07T16:00' });
+    repo.remove(ev.id);
+    expect(repo.get(copy.id)).toBeUndefined();
+    expect(repo.all().map((i) => i.id)).toEqual([other.id]);
+  });
+
+  it('cleans up edited days when a deleted series arrives from sync', async () => {
+    const laptop = new Repo(new MemStore());
+    await laptop.init();
+    const ev = laptop.create({ kind: 'event', title: 'Standup', start: '2026-01-05T09:00', end: '2026-01-05T09:15', rrule: { freq: 'daily', interval: 1 } });
+    const copy = laptop.editOccurrence(ev.id, '2026-01-07', { title: 'Moved' })!;
+
+    // An older phone app only knows to mark the series deleted.
+    const oldPhone = new Repo(new MemStore());
+    await oldPhone.init();
+    oldPhone.merge(laptop.changedSince(''));
+    await new Promise((r) => setTimeout(r, 2));
+    const before = oldPhone.changedSince('').length;
+    oldPhone.update(ev.id, { deleted: true });
+    expect(oldPhone.changedSince('').filter((i) => !i.deleted)).toHaveLength(before - 1);
+
+    const mark = laptop.changedSince('').reduce((m, i) => (i.hlc > m ? i.hlc : m), '');
+    laptop.merge(oldPhone.changedSince(''));
+    expect(laptop.get(copy.id)).toBeUndefined();
+    // The copy's delete is a new local change, so it goes back out to the phone.
+    oldPhone.merge(laptop.changedSince(mark));
+    expect(oldPhone.all()).toEqual([]);
+  });
+
+  it('two repos stay in step', async () => {
+    const a = new Repo(new MemStore());
+    const b = new Repo(new MemStore());
+    await a.init();
+    await b.init();
+    const ev = a.create({ kind: 'event', title: 'Standup', start: '2026-01-05T09:00', end: '2026-01-05T09:15', rrule: { freq: 'daily', interval: 1 } });
+    b.merge(a.changedSince(''));
+    b.editOccurrence(ev.id, '2026-01-06', { title: 'Standup (remote)', start: '2026-01-06T10:00', end: '2026-01-06T10:15' });
+    a.merge(b.changedSince(''));
+    expect(week(a)).toEqual(week(b));
+    expect(week(a)[1]).toBe('2026-01-06 Standup (remote) 10');
+
+    a.remove(ev.id);
+    b.merge(a.changedSince(''));
+    expect(a.all()).toEqual([]);
+    expect(b.all()).toEqual([]);
+  });
+
+  it('moving one day of a series with "all" shifts the whole series by the same amount', () => {
+    const s = base({ start: '2026-01-05T09:00', end: '2026-01-05T10:00', rrule: { freq: 'weekly', interval: 1, byWeekday: [1, 3] } });
+    // The Wednesday 7 Jan occurrence is moved to Thursday 8 Jan, 14:00–15:30.
+    expect(shiftSeries(s, '2026-01-07', { start: '2026-01-08T14:00', end: '2026-01-08T15:30', rrule: s.rrule })).toEqual({
+      start: '2026-01-06T14:00',
+      end: '2026-01-06T15:30',
+      rrule: { freq: 'weekly', interval: 1, byWeekday: [2, 4] },
+    });
+    // Only the time changes: the series keeps its first day.
+    expect(shiftSeries(s, '2026-01-07', { start: '2026-01-07T08:00', end: '2026-01-07T08:30' }).start).toBe('2026-01-05T08:00');
   });
 });
 
