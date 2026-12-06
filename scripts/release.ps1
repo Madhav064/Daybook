@@ -92,7 +92,20 @@ if (-not $SkipAndroid) {
   $hasKey = $env:DAYBOOK_UPLOAD_STORE_FILE -or ((Test-Path $props) -and (Select-String -Path $props -Pattern '^DAYBOOK_UPLOAD_STORE_FILE=' -Quiet))
   if (-not $hasKey) { Fail "no release signing key. Put DAYBOOK_UPLOAD_* in $props (see apps/mobile/plugins/withReleaseSigning.js)." }
 
-  Push-Location apps/mobile
+  # The native (C++) build fails on Windows paths over 260 characters, which a
+  # deep folder such as a git worktree reaches. Build through a short drive
+  # letter pointing at the repo (subst) when the path is long.
+  $drive = $null
+  if ($root.Length -gt 40) {
+    $used = (Get-PSDrive -PSProvider FileSystem).Name
+    $letter = 'RSTUVWXYZ'.ToCharArray() | ForEach-Object { [string]$_ } | Where-Object { $used -notcontains $_ } | Select-Object -First 1
+    if ($letter) {
+      Quiet { subst "${letter}:" $root }
+      if ($LASTEXITCODE -eq 0) { $drive = "${letter}:"; Write-Host "  Building through $drive (short path for $root)" }
+    }
+  }
+  $mobile = if ($drive) { "$drive\apps\mobile" } else { Join-Path $root 'apps\mobile' }
+  Push-Location $mobile
   try {
     $env:CI = '1'
     Run 'npx.cmd' @('expo', 'prebuild', '--platform', 'android', '--clean', '--no-install')
@@ -101,7 +114,11 @@ if (-not $SkipAndroid) {
       # 64-bit phones only (arm64), like earlier releases: a smaller download.
       Run '.\gradlew.bat' @('assembleRelease', '-PreactNativeArchitectures=arm64-v8a', '--no-daemon')
     } finally { Pop-Location }
-  } finally { Pop-Location; Remove-Item Env:CI -ErrorAction SilentlyContinue }
+  } finally {
+    Pop-Location
+    Remove-Item Env:CI -ErrorAction SilentlyContinue
+    if ($drive) { Quiet { subst $drive /d } }
+  }
   Copy-Item apps/mobile/android/app/build/outputs/apk/release/app-release.apk $apkOut -Force
 }
 if (-not (Test-Path $apkOut)) { Fail "no APK at $apkOut" }
