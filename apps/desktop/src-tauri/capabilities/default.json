@@ -11,7 +11,7 @@
     "core:window:allow-set-focus",
     "core:window:allow-start-dragging",
     "core:window:allow-start-resize-dragging",
-    "sql:default",
+    "sql:allow-select",
     "sql:allow-execute",
     "notification:default"
   ]

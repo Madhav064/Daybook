@@ -1,3 +1,4 @@
+mod db;
 mod desktop_pin;
 
 use tauri::{
@@ -120,7 +121,10 @@ pub fn run() {
     tauri::Builder::default()
         // Opening Daybook again just brings the existing window forward.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        // The windows don't open daybook.db themselves: `db::open_db` opens it
+        // once, checks it, and registers that one connection with the plugin.
         .plugin(tauri_plugin_sql::Builder::default().build())
+        .invoke_handler(tauri::generate_handler![db::open_db])
         .plugin(tauri_plugin_notification::init())
         // The startup entry has no arguments: signing in opens Daybook like a normal launch.
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
