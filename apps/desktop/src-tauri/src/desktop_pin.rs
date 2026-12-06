@@ -11,6 +11,9 @@
 //!   focus) and is left sitting on the desktop.
 //! - It is never made always-on-top, so nothing (a screenshot, a focus change)
 //!   can leave it floating over other windows.
+//! - Clicking the widget makes it the active window, and Windows raises the
+//!   active window above everything. As soon as any other window becomes
+//!   active, the widget drops back down onto the desktop.
 //! - It has no taskbar button and doesn't appear in Alt+Tab.
 
 #[cfg(windows)]
@@ -21,7 +24,8 @@ mod imp {
     use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
     use windows::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, FindWindowW, GetMessageW, GetWindow, GetWindowLongPtrW, IsIconic, IsWindowVisible,
-        SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, EVENT_SYSTEM_MINIMIZESTART, GWLP_HWNDPARENT,
+        SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, EVENT_SYSTEM_FOREGROUND,
+        EVENT_SYSTEM_MINIMIZESTART, GWLP_HWNDPARENT,
         GWL_EXSTYLE, GW_HWNDPREV, MSG, OBJID_WINDOW, SET_WINDOW_POS_FLAGS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
         SW_SHOWNOACTIVATE, WINEVENT_OUTOFCONTEXT, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
     };
@@ -74,6 +78,23 @@ mod imp {
         }
     }
 
+    /// Another window became active: put the widget back onto the desktop, in
+    /// case clicking it had raised it above other apps.
+    unsafe extern "system" fn on_foreground(
+        _hook: HWINEVENTHOOK,
+        _event: u32,
+        hwnd: HWND,
+        _object: i32,
+        _child: i32,
+        _thread: u32,
+        _time: u32,
+    ) {
+        let Some(w) = widget() else { return };
+        if hwnd != w && IsWindowVisible(w).as_bool() && !IsIconic(w).as_bool() {
+            attach(w);
+        }
+    }
+
     pub fn pin(window: &tauri::WebviewWindow) {
         let Ok(hwnd) = window.hwnd() else { return };
         WIDGET.store(hwnd.0 as isize, Ordering::SeqCst);
@@ -88,13 +109,23 @@ mod imp {
             attach(hwnd);
         }
         // "Show desktop" minimizes the widget along with everything else: undo that
-        // as soon as it happens. (The hook needs a thread with a message loop.)
+        // as soon as it happens. And whenever another window becomes active, drop
+        // the widget back onto the desktop. (The hooks need a thread with a message loop.)
         std::thread::spawn(|| unsafe {
-            let _hook = SetWinEventHook(
+            let _minimize = SetWinEventHook(
                 EVENT_SYSTEM_MINIMIZESTART,
                 EVENT_SYSTEM_MINIMIZESTART,
                 None,
                 Some(on_minimize),
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            );
+            let _foreground = SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                None,
+                Some(on_foreground),
                 0,
                 0,
                 WINEVENT_OUTOFCONTEXT,
