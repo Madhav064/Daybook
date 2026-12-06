@@ -47,8 +47,10 @@ export interface Item {
   /** Minutes before start to remind. */
   reminders: number[];
 
-  /** Tasks only. */
+  /** One-off tasks only. Repeating tasks use `doneDates`. */
   done?: boolean;
+  /** Repeating tasks: occurrence dates ("YYYY-MM-DD") that are ticked off. */
+  doneDates?: string[];
 
   createdAt: string;
   hlc: string;

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { addDays, addMinutes, expand, toDateKey, type Occurrence } from '@daybook/core';
+import { addDays, addMinutes, expand, isDone, toDateKey, type Occurrence } from '@daybook/core';
 import { fmtHour, fmtTime, fmtWeekday, repo, useRepo } from '../store';
 import { Check } from './Sidebar';
 
@@ -203,13 +203,13 @@ function Chip({ occ, onOpen }: { occ: Occurrence; onOpen: (id: string, date: str
   const isTask = occ.item.kind === 'task';
   return (
     <div
-      className={`chip ${isTask ? 'is-task' : ''} ${occ.item.done ? 'is-done' : ''}`}
+      className={`chip ${isTask ? 'is-task' : ''} ${isDone(occ.item, occ.date) ? 'is-done' : ''}`}
       style={{ '--c': cal.color } as React.CSSProperties}
       onClick={() => onOpen(occ.item.id, occ.date)}
       role="button"
       tabIndex={0}
     >
-      {isTask && <Check checked={!!occ.item.done} onChange={() => repo.toggleDone(occ.item.id)} color={cal.color} />}
+      {isTask && <Check checked={isDone(occ.item, occ.date)} onChange={() => repo.toggleDone(occ.item.id, occ.date)} color={cal.color} />}
       <span className="chip-title">{occ.item.title || 'Untitled'}</span>
       {isTask && !occ.allDay && <span className="chip-time">{fmtTime(occ.start)}</span>}
     </div>

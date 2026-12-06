@@ -15,7 +15,7 @@ export async function widgetTaskHandler({ widgetInfo, widgetAction, clickAction,
       break;
     case 'WIDGET_CLICK':
       if (clickAction === 'TOGGLE_TASK' && typeof clickActionData?.id === 'string') {
-        repo.toggleDone(clickActionData.id);
+        repo.toggleDone(clickActionData.id, typeof clickActionData.date === 'string' ? clickActionData.date : undefined);
         renderWidget(AgendaWidget(widgetInfo));
         // Let the laptop know too (fine if there's no internet; it goes next time).
         await sync.syncNow();

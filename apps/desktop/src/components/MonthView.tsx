@@ -1,4 +1,4 @@
-import { addDays, expand, startOfMonth, startOfWeek, toDateKey, type Occurrence } from '@daybook/core';
+import { addDays, expand, isDone, startOfMonth, startOfWeek, toDateKey, type Occurrence } from '@daybook/core';
 import { fmtTime, fmtWeekday, repo, useRepo } from '../store';
 import { Check } from './Sidebar';
 
@@ -76,8 +76,8 @@ function MonthItem({ occ, onOpen }: { occ: Occurrence; onOpen: (id: string, date
 
   if (occ.item.kind === 'task') {
     return (
-      <div className={`m-item is-task ${occ.item.done ? 'is-done' : ''}`} style={style} onClick={open} role="button" tabIndex={0}>
-        <Check checked={!!occ.item.done} onChange={() => repo.toggleDone(occ.item.id)} color={cal.color} />
+      <div className={`m-item is-task ${isDone(occ.item, occ.date) ? 'is-done' : ''}`} style={style} onClick={open} role="button" tabIndex={0}>
+        <Check checked={isDone(occ.item, occ.date)} onChange={() => repo.toggleDone(occ.item.id, occ.date)} color={cal.color} />
         <span className="m-title">{occ.item.title}</span>
       </div>
     );

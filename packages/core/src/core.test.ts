@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeSetup, dueReminders, encodeSetup, expand, parseLocal, Repo, toDateKey, validServerUrl, type Item, type StorageAdapter } from './index';
+import { decodeSetup, dueReminders, encodeSetup, expand, isDone, isOverdue, listOccurrence, parseLocal, Repo, toDateKey, validServerUrl, type Item, type StorageAdapter } from './index';
 
 const base = (over: Partial<Item>): Item => ({
   id: 'x',
@@ -108,6 +108,39 @@ describe('repo sync', () => {
     b.remove(item.id);
     a.merge(b.changedSince(''));
     expect(a.get(item.id)).toBeUndefined();
+  });
+});
+
+describe('repeating tasks', () => {
+  it('ticking one day leaves the other days open', async () => {
+    const repo = new Repo(new MemStore());
+    await repo.init();
+    const t = repo.create({ kind: 'task', title: 'Daily LeetCode question', start: '2026-01-05', end: '2026-01-05', allDay: true, rrule: { freq: 'daily', interval: 1 } });
+
+    repo.toggleDone(t.id, '2026-01-06');
+    const occs = expand(repo.all(), parseLocal('2026-01-05'), parseLocal('2026-01-09'));
+    expect(occs.filter((o) => isDone(o.item, o.date)).map((o) => o.date)).toEqual(['2026-01-06']);
+
+    repo.toggleDone(t.id, '2026-01-06');
+    expect(isDone(repo.get(t.id)!, '2026-01-06')).toBe(false);
+  });
+
+  it('ignores a series-wide done flag and never shows as overdue', () => {
+    const t = base({ kind: 'task', start: '2026-01-05', end: '2026-01-05', allDay: true, rrule: { freq: 'daily', interval: 1 }, done: true });
+    expect(isDone(t, '2026-01-07')).toBe(false);
+    expect(isOverdue(t, '2026-02-01')).toBe(false);
+    expect(isOverdue(base({ kind: 'task', start: '2026-01-05' }), '2026-02-01')).toBe(true);
+  });
+
+  it('task list shows the occurrence for today', () => {
+    const t = base({ kind: 'task', start: '2026-01-05', end: '2026-01-05', allDay: true, rrule: { freq: 'daily', interval: 1 } });
+    expect(listOccurrence(t, parseLocal('2026-03-10T15:00'))?.date).toBe('2026-03-10');
+  });
+
+  it('skips reminders only for the ticked day', () => {
+    const t = base({ kind: 'task', start: '2026-01-05T09:00', end: '2026-01-05T09:00', reminders: [0], rrule: { freq: 'daily', interval: 1 }, doneDates: ['2026-01-06'] });
+    const due = dueReminders([t], parseLocal('2026-01-05T08:00'), parseLocal('2026-01-07T10:00'));
+    expect(due.map((r) => r.occurrence.date)).toEqual(['2026-01-05', '2026-01-07']);
   });
 });
 
