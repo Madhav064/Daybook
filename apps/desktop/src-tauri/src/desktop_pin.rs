@@ -11,26 +11,32 @@
 //!   focus) and is left sitting on the desktop.
 //! - It is never made always-on-top, so nothing (a screenshot, a focus change)
 //!   can leave it floating over other windows.
-//! - Clicking the widget makes it the active window, and Windows raises the
-//!   active window above everything. As soon as any other window becomes
-//!   active, the widget drops back down onto the desktop.
+//! - Nothing else can lift it either. Windows raises a window when it becomes
+//!   active (a click on the widget, or a screenshot overlay or its
+//!   notification handing focus back to it), so the widget refuses every
+//!   change to its place in the window stack except its own move back onto the
+//!   desktop. And whenever the active window changes it re-checks that it is
+//!   still there.
 //! - It has no taskbar button and doesn't appear in Alt+Tab.
 
 #[cfg(windows)]
 mod imp {
-    use std::sync::atomic::{AtomicIsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
     use windows::core::{w, PCWSTR};
-    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
+    use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, FindWindowW, GetMessageW, GetWindow, GetWindowLongPtrW, IsIconic, IsWindowVisible,
         SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, EVENT_SYSTEM_FOREGROUND,
-        EVENT_SYSTEM_MINIMIZESTART, GWLP_HWNDPARENT,
-        GWL_EXSTYLE, GW_HWNDPREV, MSG, OBJID_WINDOW, SET_WINDOW_POS_FLAGS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SW_SHOWNOACTIVATE, WINEVENT_OUTOFCONTEXT, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+        EVENT_SYSTEM_MINIMIZESTART, GWLP_HWNDPARENT, GWL_EXSTYLE, GW_HWNDPREV, MSG, OBJID_WINDOW,
+        SET_WINDOW_POS_FLAGS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_SHOWNOACTIVATE,
+        WINDOWPOS, WINEVENT_OUTOFCONTEXT, WM_WINDOWPOSCHANGING, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
     };
 
     static WIDGET: AtomicIsize = AtomicIsize::new(0);
+    /// Set while `attach` moves the widget, so `keep_down` lets that one move through.
+    static ATTACHING: AtomicBool = AtomicBool::new(false);
 
     const FLAGS: SET_WINDOW_POS_FLAGS = SET_WINDOW_POS_FLAGS(SWP_NOMOVE.0 | SWP_NOSIZE.0 | SWP_NOACTIVATE.0);
 
@@ -53,9 +59,30 @@ mod imp {
         // between the two: above the wallpaper, below every app.
         if let Ok(above) = GetWindow(desk, GW_HWNDPREV) {
             if above != w {
+                ATTACHING.store(true, Ordering::SeqCst);
                 let _ = SetWindowPos(w, Some(above), 0, 0, 0, 0, FLAGS);
+                ATTACHING.store(false, Ordering::SeqCst);
             }
         }
+    }
+
+    /// Runs before every move of the widget window. Any change to its place in the
+    /// window stack that isn't ours (activation, a screenshot overlay or its
+    /// notification handing focus back, a restore) is dropped, so nothing can
+    /// lift the widget above other apps. Moving and resizing still work.
+    unsafe extern "system" fn keep_down(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _id: usize,
+        _data: usize,
+    ) -> LRESULT {
+        if msg == WM_WINDOWPOSCHANGING && !ATTACHING.load(Ordering::SeqCst) && lparam.0 != 0 {
+            let pos = &mut *(lparam.0 as *mut WINDOWPOS);
+            pos.flags |= SWP_NOZORDER;
+        }
+        DefSubclassProc(hwnd, msg, wparam, lparam)
     }
 
     /// Un-minimize the widget without activating it, and put it back on the desktop.
@@ -78,19 +105,19 @@ mod imp {
         }
     }
 
-    /// Another window became active: put the widget back onto the desktop, in
-    /// case clicking it had raised it above other apps.
+    /// The active window changed: make sure the widget is still sitting on the
+    /// desktop (a safety net behind `keep_down`).
     unsafe extern "system" fn on_foreground(
         _hook: HWINEVENTHOOK,
         _event: u32,
-        hwnd: HWND,
+        _hwnd: HWND,
         _object: i32,
         _child: i32,
         _thread: u32,
         _time: u32,
     ) {
         let Some(w) = widget() else { return };
-        if hwnd != w && IsWindowVisible(w).as_bool() && !IsIconic(w).as_bool() {
+        if IsWindowVisible(w).as_bool() && !IsIconic(w).as_bool() {
             attach(w);
         }
     }
@@ -103,6 +130,9 @@ mod imp {
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let ex = (ex | WS_EX_TOOLWINDOW.0 as isize) & !(WS_EX_APPWINDOW.0 as isize);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+            // Refuse every z-order change but our own. (Must run on the window's
+            // own thread; setup runs there.)
+            let _ = SetWindowSubclass(hwnd, Some(keep_down), 1, 0);
             attach(hwnd);
             // Created hidden; show without stealing focus.
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
