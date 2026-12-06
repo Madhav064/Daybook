@@ -2,6 +2,7 @@ import { Hlc, newId } from './hlc';
 import type { Calendar, Item } from './types';
 import { DEFAULT_CALENDARS, DEFAULT_LEAD_MIN } from './types';
 import { localTimeZone, toWallClock } from './dates';
+import { donePatch, isDone } from './tasks';
 
 /**
  * Where items are persisted. Each app supplies one:
@@ -112,9 +113,12 @@ export class Repo {
     this.update(id, { exdates: [...new Set([...(cur.exdates ?? []), date])] });
   }
 
-  toggleDone(id: string): void {
+  /** Tick or untick a task. For a repeating task, `date` is the occurrence to toggle. */
+  toggleDone(id: string, date?: string): void {
     const cur = this.items.get(id);
-    if (cur?.kind === 'task') this.update(id, { done: !cur.done });
+    if (cur?.kind !== 'task') return;
+    if (cur.rrule && !date) return;
+    this.update(id, donePatch(cur, !isDone(cur, date), date));
   }
 
   // ---- sync --------------------------------------------------------------

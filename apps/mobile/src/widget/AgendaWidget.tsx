@@ -1,6 +1,6 @@
 import React from 'react';
 import { FlexWidget, ListWidget, TextWidget } from 'react-native-android-widget';
-import { addDays, expand, parseLocal, startOfDay, toDateKey, type Occurrence } from '@daybook/core';
+import { addDays, expand, isDone, isOverdue, parseLocal, startOfDay, toDateKey, type Occurrence } from '@daybook/core';
 import { dayLabel, fmtTime, repo } from '../store';
 import { fonts, getThemePref, mix, palettes, type Palette } from '../theme';
 
@@ -18,7 +18,7 @@ export function widgetData(now = new Date()) {
   const occs = expand(repo.all(), today, addDays(today, DAYS_AHEAD));
   const overdue: Occurrence[] = repo
     .all()
-    .filter((i) => i.kind === 'task' && !i.done && i.start.slice(0, 10) < todayKey)
+    .filter((i) => isOverdue(i, todayKey))
     .map((item) => {
       const d = parseLocal(item.start);
       return { item, key: `${item.id}@overdue`, date: item.start.slice(0, 10), start: d, end: d, allDay: item.allDay };
@@ -33,7 +33,7 @@ export function widgetData(now = new Date()) {
     );
     if (i === 0) items.unshift(...overdue);
     // Hide finished things on today so the widget shows what's left.
-    const visible = items.filter((o) => (o.item.kind === 'task' ? !o.item.done : o.allDay || o.end > now));
+    const visible = items.filter((o) => (o.item.kind === 'task' ? !isDone(o.item, o.date) : o.allDay || o.end > now));
     if (i === 0 || visible.length) groups.push({ day, items: visible });
   }
   return { now, today, todayKey, groups };
@@ -154,7 +154,7 @@ function Row({ occ, p, now, todayKey, prefix = '' }: { occ: Occurrence; p: Palet
       {isTask ? (
         <FlexWidget
           clickAction="TOGGLE_TASK"
-          clickActionData={{ id: item.id }}
+          clickActionData={{ id: item.id, date: occ.date }}
           style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: mix(color, p.ink3, 0.7), marginRight: 10 }}
         />
       ) : (

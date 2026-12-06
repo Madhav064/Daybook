@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { addDays, expand, startOfDay, startOfWeek, toDateKey, type Occurrence } from '@daybook/core';
+import { addDays, expand, isDone, startOfDay, startOfWeek, toDateKey, type Occurrence } from '@daybook/core';
 import { fmtTime, repo, useRepo } from '../store';
 import { eventBg, eventInk, mix, usePalette } from '../theme';
 import { Check, T } from './parts';
@@ -159,13 +159,13 @@ export function DayView({ day, onPickDay, onOpen }: Props) {
 export function TaskRow({ occ, onOpen, showDate }: { occ: Occurrence; onOpen: (id: string, date: string) => void; showDate?: string }) {
   const p = usePalette();
   const c = repo.calendar(occ.item.calendarId).color;
-  const done = !!occ.item.done;
+  const done = isDone(occ.item, occ.date);
   return (
     <Pressable
       onPress={() => onOpen(occ.item.id, occ.date)}
       style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: p.line }}
     >
-      <Check checked={done} color={c} onPress={() => repo.toggleDone(occ.item.id)} />
+      <Check checked={done} color={c} onPress={() => repo.toggleDone(occ.item.id, occ.date)} />
       <T
         numberOfLines={1}
         weight="medium"

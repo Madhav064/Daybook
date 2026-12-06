@@ -16,8 +16,11 @@ import {
   DEFAULT_LEAD_MIN,
   describeLead,
   describeRecurrence,
+  donePatch,
   expand,
   Hlc,
+  isDone,
+  isOverdue,
   newId,
   parseLocal,
   toDateKey,
@@ -245,7 +248,7 @@ function describeOcc(o: Occurrence): string {
     ? o.allDay ? 'any time' : `due ${hhmm(o.start)}`
     : o.allDay ? 'all day' : `${hhmm(o.start)}–${hhmm(o.end)}`;
   const bits = [
-    i.kind === 'task' ? `[${i.done ? 'x' : ' '}] ${i.title}` : i.title,
+    i.kind === 'task' ? `[${isDone(i, o.date) ? 'x' : ' '}] ${i.title}` : i.title,
     when,
     calendarName(i.calendarId),
     i.rrule ? describeRecurrence(i.rrule, parseLocal(i.start)).toLowerCase() : '',
@@ -325,7 +328,7 @@ const TOOLS: Tool[] = [
       const occs = expand(items, from, to);
       const lines = [header(env), `Agenda ${longDate(from)} → ${longDate(addDays(to, -1))}:`];
       if (start === today) {
-        const overdue = items.filter((i) => i.kind === 'task' && !i.done && i.start.slice(0, 10) < today);
+        const overdue = items.filter((i) => isOverdue(i, today));
         if (overdue.length) {
           lines.push('', 'Overdue tasks:');
           for (const i of overdue) lines.push(`- [ ] ${i.title} · was due ${i.start.slice(0, 10)} · id ${i.id.slice(0, 8)}`);
@@ -521,18 +524,25 @@ const TOOLS: Tool[] = [
   {
     name: 'complete_task',
     title: 'Complete task',
-    description: 'Tick off a task (or untick it with done=false).',
+    description: 'Tick off a task (or untick it with done=false). A repeating task is ticked off one day at a time: pass date, or it defaults to today.',
     inputSchema: {
       type: 'object',
-      properties: { id: { type: 'string' }, done: { type: 'boolean', description: 'Default true.' } },
+      properties: {
+        id: { type: 'string' },
+        done: { type: 'boolean', description: 'Default true.' },
+        date: { type: 'string', description: 'YYYY-MM-DD of the occurrence, for repeating tasks. Default today.' },
+      },
       required: ['id'],
     },
     run: async (a, env) => {
       const cur = await findItem(env, a.id);
       if (cur.kind !== 'task') throw new Error(`"${cur.title}" is an event, not a task.`);
-      const next: Item = { ...cur, done: a.done === undefined ? true : !!a.done, hlc: (await clock(env)).now() };
+      const done = a.done === undefined ? true : !!a.done;
+      const day = cur.rrule ? (a.date ? date(a.date, 'date') : toDateKey(nowLocal(env))) : undefined;
+      const next: Item = { ...cur, ...donePatch(cur, done, day), hlc: (await clock(env)).now() };
       await save(env, [next]);
-      return `${header(env)}\n${next.done ? 'Completed' : 'Reopened'} "${next.title}".`;
+      const when = day ? ` for ${longDate(parseLocal(day))}` : '';
+      return `${header(env)}\n${done ? 'Completed' : 'Reopened'} "${next.title}"${when}.`;
     },
   },
   {
@@ -578,7 +588,7 @@ const TOOLS: Tool[] = [
       const q = String(a.query ?? '').trim().toLowerCase();
       if (!q) throw new Error('query is required.');
       const found = (await live(env))
-        .filter((i) => (a.include_done || !(i.kind === 'task' && i.done)))
+        .filter((i) => (a.include_done || i.rrule || !isDone(i)))
         .filter((i) => i.title.toLowerCase().includes(q) || (i.notes ?? '').toLowerCase().includes(q))
         .sort((x, y) => x.start.localeCompare(y.start))
         .slice(0, 25);

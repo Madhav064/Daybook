@@ -3,6 +3,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   addDays,
   expand,
+  isDone,
+  isOverdue,
   parseLocal,
   startOfDay,
   toDateKey,
@@ -35,7 +37,7 @@ export function Widget() {
   // Open tasks from earlier days roll into today as overdue.
   const overdue = repo
     .all()
-    .filter((i) => i.kind === 'task' && !i.done && i.start.slice(0, 10) < todayKey && !hidden.has(i.calendarId))
+    .filter((i) => isOverdue(i, todayKey) && !hidden.has(i.calendarId))
     .map<Occurrence>((item) => {
       const d = parseLocal(item.start);
       return { item, key: `${item.id}@overdue`, date: item.start.slice(0, 10), start: d, end: d, allDay: item.allDay };
@@ -56,7 +58,7 @@ export function Widget() {
 
   const upcoming = groups
     .flatMap((g) => g.items)
-    .find((o) => (o.item.kind === 'task' ? !o.item.done : !o.allDay && o.end > now));
+    .find((o) => (o.item.kind === 'task' ? !isDone(o.item, o.date) : !o.allDay && o.end > now));
 
   return (
     <div className={`widget is-${size}`} ref={ref}>
@@ -140,16 +142,17 @@ function Row({ occ, now, todayKey, showDay }: { occ: Occurrence; now: Date; toda
   const isTask = item.kind === 'task';
   const live = !isTask && !occ.allDay && occ.start <= now && occ.end > now;
   const past = !isTask && !occ.allDay && occ.end <= now;
-  const overdue = isTask && !item.done && occ.date < todayKey;
+  const done = isDone(item, occ.date);
+  const overdue = isTask && !done && occ.date < todayKey;
   const prefix = showDay && occ.date !== todayKey ? `${dayLabel(occ.start, startOfDay(now))} · ` : '';
 
   return (
     <li
-      className={`w-row ${isTask ? 'is-task' : occ.allDay ? 'is-allday' : 'is-timed'} ${live ? 'is-live' : ''} ${past ? 'is-past' : ''} ${item.done ? 'is-done' : ''}`}
+      className={`w-row ${isTask ? 'is-task' : occ.allDay ? 'is-allday' : 'is-timed'} ${live ? 'is-live' : ''} ${past ? 'is-past' : ''} ${done ? 'is-done' : ''}`}
       style={style}
     >
       {isTask ? (
-        <Check checked={!!item.done} onChange={() => repo.toggleDone(item.id)} color={cal.color} />
+        <Check checked={done} onChange={() => repo.toggleDone(item.id, occ.date)} color={cal.color} />
       ) : (
         <span className="w-bar" />
       )}

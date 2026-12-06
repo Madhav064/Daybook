@@ -3,12 +3,14 @@ import {
   addDays,
   addMonths,
   expand,
+  isDone,
+  listOccurrence,
   parseLocal,
   startOfDay,
   startOfMonth,
   startOfWeek,
   toDateKey,
-  type Item,
+  type Occurrence,
 } from '@daybook/core';
 import { Chevron } from '../App';
 import { fmtMonth, fmtTime, repo } from '../store';
@@ -193,9 +195,14 @@ function Tasks({ onOpen }: { onOpen: (id: string, date: string) => void }) {
   const [showDone, setShowDone] = useState(false);
   const today = toDateKey(new Date());
 
-  const tasks = repo.all().filter((i) => i.kind === 'task');
-  const open = tasks.filter((t) => !t.done).sort((a, b) => a.start.localeCompare(b.start));
-  const done = tasks.filter((t) => t.done);
+  // A repeating task shows as today's (or its next) occurrence.
+  const tasks = repo
+    .all()
+    .filter((i) => i.kind === 'task')
+    .map((i) => listOccurrence(i))
+    .filter((o): o is Occurrence => o != null);
+  const open = tasks.filter((o) => !isDone(o.item, o.date)).sort((a, b) => a.start.getTime() - b.start.getTime());
+  const done = tasks.filter((o) => isDone(o.item, o.date));
 
   const add = () => {
     const title = draft.trim();
@@ -217,8 +224,8 @@ function Tasks({ onOpen }: { onOpen: (id: string, date: string) => void }) {
         onKeyDown={(e) => e.key === 'Enter' && add()}
       />
       <ul className="task-list">
-        {open.map((t) => (
-          <TaskRow key={t.id} task={t} today={today} onOpen={onOpen} />
+        {open.map((o) => (
+          <TaskRow key={o.key} occ={o} today={today} onOpen={onOpen} />
         ))}
       </ul>
       {done.length > 0 && (
@@ -228,8 +235,8 @@ function Tasks({ onOpen }: { onOpen: (id: string, date: string) => void }) {
           </button>
           {showDone && (
             <ul className="task-list is-done">
-              {done.map((t) => (
-                <TaskRow key={t.id} task={t} today={today} onOpen={onOpen} />
+              {done.map((o) => (
+                <TaskRow key={o.key} occ={o} today={today} onOpen={onOpen} />
               ))}
             </ul>
           )}
@@ -239,10 +246,12 @@ function Tasks({ onOpen }: { onOpen: (id: string, date: string) => void }) {
   );
 }
 
-function TaskRow({ task, today, onOpen }: { task: Item; today: string; onOpen: (id: string, date: string) => void }) {
-  const date = task.start.slice(0, 10);
-  const overdue = !task.done && date < today;
-  const d = parseLocal(task.start);
+function TaskRow({ occ, today, onOpen }: { occ: Occurrence; today: string; onOpen: (id: string, date: string) => void }) {
+  const task = occ.item;
+  const date = occ.date;
+  const done = isDone(task, date);
+  const overdue = !done && date < today;
+  const d = occ.start;
   const label =
     date === today
       ? task.allDay ? 'Today' : fmtTime(d)
@@ -250,8 +259,8 @@ function TaskRow({ task, today, onOpen }: { task: Item; today: string; onOpen: (
         ? 'Tomorrow'
         : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   return (
-    <li className={`task-row ${task.done ? 'is-done' : ''}`}>
-      <Check checked={!!task.done} onChange={() => repo.toggleDone(task.id)} color={repo.calendar(task.calendarId).color} />
+    <li className={`task-row ${done ? 'is-done' : ''}`}>
+      <Check checked={done} onChange={() => repo.toggleDone(task.id, date)} color={repo.calendar(task.calendarId).color} />
       <button className="task-title" onClick={() => onOpen(task.id, date)}>
         {task.title}
       </button>

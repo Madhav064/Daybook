@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { addDays, addMonths, expand, startOfMonth, startOfWeek, toDateKey } from '@daybook/core';
+import { addDays, addMonths, expand, isDone, startOfMonth, startOfWeek, toDateKey } from '@daybook/core';
 import { repo, useRepo } from '../store';
 import { usePalette } from '../theme';
 import { T } from './parts';
@@ -19,7 +19,7 @@ export function MonthView({ day, onPickDay }: { day: Date; onPickDay: (d: Date) 
   for (const o of expand(repo.all(), days[0], addDays(days[41], 1))) {
     const list = dots.get(o.date) ?? [];
     const c = repo.calendar(o.item.calendarId).color;
-    if (list.length < 3 && !(o.item.kind === 'task' && o.item.done)) list.push(c);
+    if (list.length < 3 && !isDone(o.item, o.date)) list.push(c);
     dots.set(o.date, list);
   }
 

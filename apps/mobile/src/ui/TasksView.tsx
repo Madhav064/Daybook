@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
-import { parseLocal, toDateKey, type Occurrence } from '@daybook/core';
+import { isDone, listOccurrence, toDateKey, type Occurrence } from '@daybook/core';
 import { dayLabel, repo, useRepo } from '../store';
 import { fonts, usePalette } from '../theme';
 import { T } from './parts';
@@ -14,13 +14,14 @@ export function TasksView({ onOpen }: { onOpen: (id: string, date: string) => vo
   const today = toDateKey(new Date());
   const now = new Date();
 
-  const asOcc = (item: ReturnType<typeof repo.all>[number]): Occurrence => {
-    const d = parseLocal(item.start);
-    return { item, key: item.id, date: item.start.slice(0, 10), start: d, end: d, allDay: item.allDay };
-  };
-  const tasks = repo.all().filter((i) => i.kind === 'task');
-  const open = tasks.filter((t) => !t.done).sort((a, b) => a.start.localeCompare(b.start)).map(asOcc);
-  const done = tasks.filter((t) => t.done).map(asOcc);
+  // A repeating task shows as today's (or its next) occurrence.
+  const tasks = repo
+    .all()
+    .filter((i) => i.kind === 'task')
+    .map((i) => listOccurrence(i, now))
+    .filter((o): o is Occurrence => o != null);
+  const open = tasks.filter((o) => !isDone(o.item, o.date)).sort((a, b) => a.start.getTime() - b.start.getTime());
+  const done = tasks.filter((o) => isDone(o.item, o.date));
 
   const add = () => {
     const title = draft.trim();

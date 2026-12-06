@@ -1,6 +1,7 @@
 import type { Item, Occurrence } from './types';
 import { expand } from './recurrence';
 import { addMinutes } from './dates';
+import { isDone } from './tasks';
 
 export interface DueReminder {
   /** Stable id for de-duplicating: `${occurrenceKey}#${minutesBefore}`. */
@@ -21,7 +22,7 @@ export function dueReminders(items: Iterable<Item>, from: Date, to: Date): DueRe
   const out: DueReminder[] = [];
   const occs = expand(items, addMinutes(from, -60), addMinutes(to, MAX_LEAD_MIN));
   for (const occ of occs) {
-    if (occ.item.kind === 'task' && occ.item.done) continue;
+    if (isDone(occ.item, occ.date)) continue;
     const start = occ.allDay
       ? new Date(occ.start.getFullYear(), occ.start.getMonth(), occ.start.getDate(), ALL_DAY_REMINDER_HOUR)
       : occ.start;
