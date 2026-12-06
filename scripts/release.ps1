@@ -105,6 +105,13 @@ if (-not $SkipAndroid) {
     $env:CI = '1'
     Run 'npm.cmd' @('ci', '--no-audit', '--no-fund')
     Run 'npx.cmd' @('expo', 'prebuild', '--platform', 'android', '--clean', '--no-install')
+    # Use the newest CMake in the SDK: the default 3.22 ships a ninja that
+    # can't handle the long object paths of the React Native C++ build.
+    $cmake = Get-ChildItem (Join-Path $sdk 'cmake') -Directory -ErrorAction SilentlyContinue |
+      Sort-Object { [version]($_.Name -replace '[^0-9.].*$', '') } | Select-Object -Last 1
+    $local = @("sdk.dir=$($sdk -replace '\\', '/')")
+    if ($cmake) { $local += "cmake.dir=$($cmake.FullName -replace '\\', '/')"; Write-Host "  CMake $($cmake.Name)" }
+    Set-Content -Path android/local.properties -Value $local -Encoding ascii
     Push-Location android
     try {
       # 64-bit phones only (arm64), like earlier releases: a smaller download.
