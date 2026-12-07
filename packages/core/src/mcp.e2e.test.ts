@@ -1,14 +1,23 @@
 /**
  * Claude connector end-to-end, against a running server:
- *   MCP_URL=http://localhost:8787/mcp/local-mcp-secret SYNC_URL=http://localhost:8787 SYNC_TOKEN=local-dev-token npx vitest run mcp.e2e
+ *   SYNC_URL=http://localhost:8787 npx vitest run mcp.e2e
+ * (creates a fresh account and connector link, or uses MCP_URL + SYNC_TOKEN)
  * Plays Claude (MCP calls) and a phone (Repo + SyncClient) at the same time.
  */
-import { describe, expect, it } from 'vitest';
-import { Repo, SyncClient, type Item, type StorageAdapter } from './index';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { DEFAULT_LEAD_MIN, Repo, SyncClient, type Item, type StorageAdapter } from './index';
 
-const MCP = process.env.MCP_URL;
+let MCP = process.env.MCP_URL;
 const SYNC = process.env.SYNC_URL;
-const TOKEN = process.env.SYNC_TOKEN ?? '';
+let TOKEN = process.env.SYNC_TOKEN ?? '';
+
+beforeAll(async () => {
+  if (!SYNC || (MCP && TOKEN)) return;
+  const res = await fetch(`${SYNC}/v1/accounts`, { method: 'POST', body: JSON.stringify({ deviceName: 'mcp e2e', timezone: 'Asia/Kolkata' }) });
+  TOKEN = ((await res.json()) as { token: string }).token;
+  const link = await fetch(`${SYNC}/v1/claude`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } });
+  MCP = ((await link.json()) as { url: string }).url;
+});
 
 let rpcId = 0;
 async function rpc(method: string, params?: unknown) {
@@ -35,7 +44,7 @@ class MemStore implements StorageAdapter {
   async setMeta(k: string, v: string) { this.meta.set(k, v); }
 }
 
-describe.skipIf(!MCP || !SYNC)('Claude connector', () => {
+describe.skipIf(!SYNC)('Claude connector', () => {
   it('speaks MCP: initialize, notifications, tools/list', async () => {
     const init = await rpc('initialize', {
       protocolVersion: '2025-06-18',
@@ -79,7 +88,7 @@ describe.skipIf(!MCP || !SYNC)('Claude connector', () => {
     expect(onPhone.title).toBe(`Dentist ${tag}`);
     expect(onPhone.start).toBe('2026-12-04T16:00');
     expect(onPhone.calendarId).toBe('health');
-    expect(onPhone.reminders).toEqual([10]);
+    expect(onPhone.reminders).toEqual([DEFAULT_LEAD_MIN]);
 
     // Agenda and search show it
     expect((await call('get_agenda', { start_date: '2026-12-04', days: 1 })).text).toContain(`Dentist ${tag}`);

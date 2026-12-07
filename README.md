@@ -113,7 +113,7 @@ Your data stays yours: the server is a private one you deploy to your own free C
 - **React + TypeScript** for the laptop app, wrapped as a native Windows app with **Tauri (Rust)**
 - **React Native (Expo)** for the Android app and its home-screen widget
 - **SQLite** on every device for offline storage
-- **Cloudflare Workers + D1** for the sync server and the Claude connector (**Model Context Protocol**)
+- **Cloudflare Workers + Durable Objects** for the sync server and the Claude connector (**Model Context Protocol**)
 - One shared TypeScript package for the calendar logic (repeats, reminders, sync), with tests
 
 ```
@@ -148,14 +148,22 @@ cd android && ./gradlew assembleRelease
 
 ```bash
 npx wrangler login
-npx wrangler d1 create daybook          # put the id in wrangler.toml
-npm run migrate:remote
-npx wrangler secret put SYNC_TOKEN      # the key from Daybook → Sync → Generate
-npx wrangler secret put MCP_SECRET      # secret part of the Claude connector link
+npx wrangler secret put SIGNUP_KEY      # optional: makes the server private to you
 npm run deploy
 ```
 
-The Claude connector link is then `https://<your-worker>.workers.dev/mcp/<MCP_SECRET>` — add it in Claude under *Settings → Connectors → Add custom connector*.
+Each account gets its own small database (a Durable Object), so one server can hold many people's calendars, or just yours. Create your account and a Claude connector link:
+
+```bash
+curl -X POST https://<your-worker>.workers.dev/v1/accounts \
+  -d '{"deviceName":"Laptop","timezone":"Asia/Kolkata","signupKey":"<SIGNUP_KEY>"}'
+# → {"token":"…"}: paste the server address and this token into Daybook → Sync
+
+curl -X POST https://<your-worker>.workers.dev/v1/claude -H "Authorization: Bearer <token>"
+# → {"url":"…/mcp/…"}: add it in Claude under Settings → Connectors → Add custom connector
+```
+
+Run `npm run dev` for a local server, then `SYNC_URL=http://localhost:8787 npm test` to run the end-to-end tests against it. The full API is described at the top of [server/src/index.ts](server/src/index.ts).
 
 ---
 

@@ -4,11 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --port 8787",
-    "migrate:local": "wrangler d1 migrations apply daybook --local",
-    "migrate:remote": "wrangler d1 migrations apply daybook --remote",
-    "deploy": "wrangler deploy",
-    "test:e2e": "node --experimental-strip-types test/e2e.ts"
+    "dev": "wrangler dev --port 8787 --var SIGNUPS_PER_HOUR:1000",
+    "deploy": "wrangler deploy --env=\"\"",
+    "deploy:cloud": "wrangler deploy --env cloud",
+    "typecheck": "tsc -p ."
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251101.0",
