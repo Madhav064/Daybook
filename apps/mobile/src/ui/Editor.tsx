@@ -7,10 +7,13 @@ import {
   addMinutes,
   DEFAULT_LEAD_MIN,
   describeLead,
+  occurrenceTimes,
   parseLocal,
+  shiftSeries,
   toDateKey,
   toWallClock,
   type Freq,
+  type Item,
   type ItemKind,
   type Recurrence,
 } from '@daybook/core';
@@ -29,15 +32,17 @@ export function Editor({ state, onClose }: { state: EditorState; onClose: () => 
   const p = usePalette();
   const insets = useSafeAreaInsets();
   const existing = state.mode === 'edit' ? repo.get(state.id) : undefined;
+  // A day of a repeating item opens on that day, not on the series' first date.
+  const shown = existing && state.mode === 'edit' && existing.rrule ? { ...existing, ...occurrenceTimes(existing, state.date) } : existing;
 
-  const initStart = existing
-    ? parseLocal(existing.start)
+  const initStart = shown
+    ? parseLocal(shown.start)
     : (() => {
         const d = state.mode === 'new' ? state.date : new Date();
         const n = new Date();
         return new Date(d.getFullYear(), d.getMonth(), d.getDate(), n.getHours() + 1, 0);
       })();
-  const initEnd = existing ? parseLocal(existing.end || existing.start) : addMinutes(initStart, 60);
+  const initEnd = shown ? parseLocal(shown.end || shown.start) : addMinutes(initStart, 60);
 
   const [kind, setKind] = useState<ItemKind>(existing?.kind ?? (state.mode === 'new' ? state.kind : 'event'));
   const [title, setTitle] = useState(existing?.title ?? '');
@@ -111,8 +116,32 @@ export function Editor({ state, onClose }: { state: EditorState; onClose: () => 
       reminders: lead < 0 ? [] : [lead],
       rrule: rule,
     };
-    if (existing) repo.update(existing.id, fields);
-    else repo.create(fields);
+    if (!existing) repo.create(fields);
+    else if (!existing.rrule) repo.update(existing.id, fields);
+    // A changed repeat rule can only mean the whole series.
+    else if (JSON.stringify(rule) !== JSON.stringify(existing.rrule)) return saveSeries(fields);
+    else {
+      Alert.alert('Save repeating event', undefined, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'All in series', onPress: () => saveSeries(fields) },
+        {
+          text: 'Only this one',
+          onPress: () => {
+            repo.editOccurrence(existing.id, occurrenceDate, fields);
+            onClose();
+          },
+        },
+      ]);
+      return;
+    }
+    onClose();
+  };
+
+  const occurrenceDate = state.mode === 'edit' ? state.date : toDateKey(start);
+
+  /** "All in series": move the series by as much as this day was moved. */
+  const saveSeries = (fields: Partial<Item> & { start: string; end: string }) => {
+    repo.update(existing!.id, { ...fields, ...shiftSeries(existing!, occurrenceDate, fields) });
     onClose();
   };
 
@@ -124,7 +153,7 @@ export function Editor({ state, onClose }: { state: EditorState; onClose: () => 
         {
           text: 'Only this one',
           onPress: () => {
-            repo.skipOccurrence(existing.id, state.mode === 'edit' ? state.date : toDateKey(start));
+            repo.skipOccurrence(existing.id, occurrenceDate);
             onClose();
           },
         },

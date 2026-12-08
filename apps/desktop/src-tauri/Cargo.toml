@@ -1,6 +1,6 @@
 [package]
 name = "daybook"
-version = "0.1.1"
+version = "0.2.0"
 description = "Daybook — an offline-first personal calendar"
 edition = "2021"
 
@@ -13,13 +13,22 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
-tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+tauri-plugin-sql = { version = "2.7", features = ["sqlite"] }
+# The app opens daybook.db itself (src/db.rs) and hands the pool to tauri-plugin-sql.
+sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio"] }
+# Not used directly: this sets the minimum SQLite. 0.40 bundles SQLite 3.54.1;
+# anything before 3.51.3 has the WAL-reset bug that corrupted daybook.db (see src/db.rs).
+libsqlite3-sys = { version = "0.40", features = ["bundled"] }
+tokio = { version = "1", features = ["sync"] }
 tauri-plugin-notification = "2"
 tauri-plugin-window-state = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 # Debug info makes dev builds several GB. We don't need it.
 [profile.dev]

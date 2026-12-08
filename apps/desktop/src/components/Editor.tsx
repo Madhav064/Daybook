@@ -5,9 +5,12 @@ import {
   describeLead,
   describeRecurrence,
   diffDays,
+  occurrenceTimes,
   parseLocal,
+  shiftSeries,
   toDateKey,
   type Freq,
+  type Item,
   type ItemKind,
   type Recurrence,
 } from '@daybook/core';
@@ -25,7 +28,12 @@ type RepeatPreset = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'year
 
 export function Editor({ state, onClose }: { state: EditorState; onClose: () => void }) {
   const existing = state.mode === 'edit' ? repo.get(state.id) : undefined;
-  const init = existing ?? (state.mode === 'new' ? state : null)!;
+  // A day of a repeating item opens on that day, not on the series' first date.
+  const init = existing
+    ? state.mode === 'edit' && existing.rrule
+      ? { ...existing, ...occurrenceTimes(existing, state.date) }
+      : existing
+    : (state as Extract<EditorState, { mode: 'new' }>);
 
   const [kind, setKind] = useState<ItemKind>(existing?.kind ?? (state.mode === 'new' ? state.kind : 'event'));
   const [title, setTitle] = useState(existing?.title ?? '');
@@ -42,9 +50,12 @@ export function Editor({ state, onClose }: { state: EditorState; onClose: () => 
   const [lead, setLead] = useState<number>(existing ? (existing.reminders[0] ?? -1) : DEFAULT_LEAD_MIN);
   const [rule, setRule] = useState<Recurrence | null>(existing?.rrule ?? null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pendingSave, setPendingSave] = useState<Partial<Item> & { start: string; end: string } | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => titleRef.current?.focus(), []);
+  // Changing anything after Save asked "only this one or all?" asks again on the next Save.
+  useEffect(() => setPendingSave(null), [kind, title, notes, allDay, date, startTime, endDate, endTime, calendarId, lead, rule]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -111,8 +122,22 @@ export function Editor({ state, onClose }: { state: EditorState; onClose: () => 
       reminders: lead < 0 ? [] : [lead],
       rrule: rule,
     };
-    if (existing) repo.update(existing.id, fields);
-    else repo.create(fields);
+    if (!existing) repo.create(fields);
+    else if (!existing.rrule) repo.update(existing.id, fields);
+    // A changed repeat rule can only mean the whole series.
+    else if (JSON.stringify(rule) !== JSON.stringify(existing.rrule)) return saveSeries(fields);
+    else return setPendingSave(fields);
+    onClose();
+  }
+
+  /** "All in series": move the series by as much as this day was moved. */
+  function saveSeries(fields: Partial<Item> & { start: string; end: string }) {
+    repo.update(existing!.id, { ...fields, ...shiftSeries(existing!, occurrenceDate, fields) });
+    onClose();
+  }
+
+  function saveOnlyThis(fields: Partial<Item>) {
+    repo.editOccurrence(existing!.id, occurrenceDate, fields);
     onClose();
   }
 
@@ -279,10 +304,23 @@ export function Editor({ state, onClose }: { state: EditorState; onClose: () => 
             </div>
           )}
           <span className="spacer" />
-          <span className="kbd-hint">Ctrl ↵</span>
-          <button className="btn-primary" onClick={save}>
-            Save
-          </button>
+          {pendingSave ? (
+            <div className="delete-choice">
+              <button className="btn-ghost" onClick={() => saveSeries(pendingSave)}>
+                All in series
+              </button>
+              <button className="btn-primary" onClick={() => saveOnlyThis(pendingSave)}>
+                Only this one
+              </button>
+            </div>
+          ) : (
+            <>
+              <span className="kbd-hint">Ctrl ↵</span>
+              <button className="btn-primary" onClick={save}>
+                Save
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

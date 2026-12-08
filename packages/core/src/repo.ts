@@ -2,7 +2,7 @@ import { Hlc, newId } from './hlc';
 import type { Calendar, Item } from './types';
 import { DEFAULT_CALENDARS, DEFAULT_LEAD_MIN } from './types';
 import { localTimeZone, toWallClock } from './dates';
-import { donePatch, isDone } from './tasks';
+import { detachPatch, donePatch, isDone, occurrenceCopy } from './tasks';
 
 /**
  * Where items are persisted. Each app supplies one:
@@ -102,8 +102,34 @@ export class Repo {
     return next;
   }
 
+  /** Delete an item. Deleting a repeating series also deletes the days of it that were edited on their own. */
   remove(id: string): void {
-    this.update(id, { deleted: true });
+    const cur = this.items.get(id);
+    if (!cur) return;
+    const stamp = () => this.hlc.now();
+    this.write([{ ...cur, deleted: true, hlc: stamp() }, ...this.copiesOf([id]).map((c) => ({ ...c, deleted: true, hlc: stamp() }))]);
+  }
+
+  /**
+   * Change one day of a repeating item: that date is skipped in the series and
+   * a standalone copy (no repeat rule) takes its place, carrying `fields`.
+   * For an item that doesn't repeat, such as a day edited before, this is a plain update.
+   */
+  editOccurrence(id: string, date: string, fields: Partial<Item>): Item | undefined {
+    const cur = this.items.get(id);
+    if (!cur || cur.deleted) return;
+    const { id: _id, rrule: _r, exdates: _e, doneDates: _d, seriesId: _s, originalDate: _o, hlc: _h, ...changes } = fields;
+    if (!cur.rrule) return this.update(id, changes);
+    const series: Item = { ...cur, ...detachPatch(cur, date), hlc: this.hlc.now() };
+    const copy: Item = { ...occurrenceCopy(cur, date), ...changes, rrule: null, hlc: this.hlc.now() };
+    this.write([series, copy]);
+    return copy;
+  }
+
+  /** Live items that are edited days of any of these series. */
+  private copiesOf(seriesIds: string[]): Item[] {
+    const ids = new Set(seriesIds);
+    return [...this.items.values()].filter((i) => !i.deleted && i.seriesId != null && ids.has(i.seriesId));
   }
 
   /** Remove a single occurrence of a recurring item. */
@@ -149,6 +175,18 @@ export class Repo {
       if (!cur || item.hlc > cur.hlc) accepted.push(item);
     }
     if (accepted.length) this.write(accepted, { persist, broadcast: persist, source: 'remote' });
+    // A series deleted elsewhere (maybe by an older app that doesn't know about
+    // edited days) takes its edited days with it; those deletes sync back out.
+    // With persist off another window of this app has already done this.
+    if (persist) {
+      const gone = accepted.filter((i) => i.deleted).map((i) => i.id);
+      const orphans = [
+        ...this.copiesOf(gone),
+        ...accepted.filter((i) => !i.deleted && i.seriesId && this.items.get(i.seriesId)?.deleted),
+      ];
+      const unique = [...new Map(orphans.map((o) => [o.id, this.items.get(o.id)!])).values()];
+      if (unique.length) this.write(unique.map((o) => ({ ...o, deleted: true, hlc: this.hlc.now() })));
+    }
     return accepted.length;
   }
 

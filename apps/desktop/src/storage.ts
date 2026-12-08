@@ -2,16 +2,22 @@ import type { Item, StorageAdapter } from '@daybook/core';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-/** Inside the desktop app: a SQLite file in the app's data folder. */
+/**
+ * Inside the desktop app: a SQLite file in the app's data folder.
+ *
+ * The Rust side opens the file once for the whole app (src-tauri/src/db.rs):
+ * one connection shared by the main window and the widget, checked for damage
+ * at startup. Windows must not call `Database.load()`: every load opens
+ * another pool of connections to the same file.
+ */
 class SqliteStorage implements StorageAdapter {
   private db = (async () => {
-    const { default: Database } = await import('@tauri-apps/plugin-sql');
-    const db = await Database.load('sqlite:daybook.db');
-    await db.execute(
-      'CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, hlc TEXT NOT NULL, data TEXT NOT NULL)',
-    );
-    await db.execute('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-    return db;
+    const [{ invoke }, { default: Database }] = await Promise.all([
+      import('@tauri-apps/api/core'),
+      import('@tauri-apps/plugin-sql'),
+    ]);
+    await invoke('open_db');
+    return Database.get('sqlite:daybook.db');
   })();
 
   async loadItems(): Promise<Item[]> {
