@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { parseLocal, startOfDay, toDateKey } from '@daybook/core';
-import { ensureReady, onWrite, sync } from './src/store';
+import { ensureReady, live, onWrite, sync } from './src/store';
 import { rescheduleReminders, setupNotifications } from './src/reminders';
 import { registerBackgroundSync } from './src/background';
 import { updateWidgets } from './src/widget/handler';
@@ -49,6 +49,7 @@ function Main() {
     void setupNotifications().then(() => rescheduleReminders());
     void registerBackgroundSync();
     void sync.syncNow().then(updateWidgets);
+    live.start();
 
     let pushTimer: ReturnType<typeof setTimeout> | undefined;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -63,14 +64,24 @@ function Main() {
         pushTimer = setTimeout(() => void sync.syncNow(), 1500);
       }
     });
+    // The live link only runs while the app is in front; Android closes it in the background anyway.
     const appState = AppState.addEventListener('change', (s) => {
-      if (s === 'active') void sync.syncNow();
+      if (s === 'active') {
+        live.start();
+        void sync.syncNow();
+      } else live.stop();
     });
-    const every = setInterval(() => AppState.currentState === 'active' && void sync.syncNow(), 60_000);
+    // With the live link up, the server tells us about changes, so a slow check-in is enough.
+    const stale = (ms: number) => !sync.lastSyncedAt || Date.now() - sync.lastSyncedAt.getTime() > ms;
+    const every = setInterval(
+      () => AppState.currentState === 'active' && stale(live.connected ? 10 * 60_000 : 60_000) && void sync.syncNow(),
+      60_000,
+    );
     return () => {
       off();
       appState.remove();
       clearInterval(every);
+      live.stop();
     };
   }, []);
 

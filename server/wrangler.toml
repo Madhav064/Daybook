@@ -1,15 +1,43 @@
-name = "daybook-sync"
+name = "daybook"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
-[[d1_databases]]
-binding = "DB"
-database_name = "daybook"
-database_id = "0b7716c4-38d6-47d6-9ccc-ba36e4b1eef3"
-migrations_dir = "migrations"
+# One Durable Object per account holds that account's calendar (SQLite), its
+# devices and its live connections. Limiter rate-limits new accounts.
+# Both run on Cloudflare's free Workers plan.
+[[durable_objects.bindings]]
+name = "ACCOUNTS"
+class_name = "Account"
 
-# The shared secret lives in a Worker secret (`wrangler secret put SYNC_TOKEN`),
-# and in .dev.vars for local development. Never in this file.
+[[durable_objects.bindings]]
+name = "LIMITER"
+class_name = "Limiter"
 
-[vars]
-TIMEZONE = "Asia/Kolkata"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Account", "Limiter"]
+
+# Self-hosting a private server? Set a signup key so only you can create an
+# account:  npx wrangler secret put SIGNUP_KEY
+
+# ---------------------------------------------------------------------------
+# The public Daybook service at https://daybook.madhav70.live
+#   npm run deploy:cloud
+# ---------------------------------------------------------------------------
+[env.cloud]
+routes = [{ pattern = "daybook.madhav70.live", custom_domain = true }]
+
+# Limits on new accounts: per IP address per hour (many homes share one
+# address, so not too low) and in total per day (high, so a busy day never
+# locks new people out).
+[env.cloud.vars]
+SIGNUPS_PER_HOUR = "30"
+SIGNUPS_PER_DAY = "20000"
+
+[[env.cloud.durable_objects.bindings]]
+name = "ACCOUNTS"
+class_name = "Account"
+
+[[env.cloud.durable_objects.bindings]]
+name = "LIMITER"
+class_name = "Limiter"

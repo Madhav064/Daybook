@@ -6,3 +6,4 @@ export * from './repo';
 export * from './reminders';
 export * from './tasks';
 export * from './sync';
+export * from './cloud';

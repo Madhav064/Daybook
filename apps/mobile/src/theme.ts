@@ -6,7 +6,8 @@ import { Appearance, useColorScheme } from 'react-native';
 // date pickers and pop-ups match too.
 
 export type ThemePref = 'system' | 'light' | 'dark';
-let themePref: ThemePref = 'system';
+// First run looks light; System only once the user picks it.
+let themePref: ThemePref = 'light';
 const themeListeners = new Set<() => void>();
 
 export function getThemePref(): ThemePref {

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { Repo, SyncClient, type Item, type SyncConfig } from '@daybook/core';
+import { Platform } from 'react-native';
+import { CloudApi, LiveLink, Repo, SyncClient, type Item, type SyncConfig } from '@daybook/core';
 import { SqliteStorage } from './storage';
 import { applyThemePref, type ThemePref } from './theme';
 
@@ -13,7 +14,7 @@ let ready: Promise<void> | null = null;
 export function ensureReady(): Promise<void> {
   ready ??= repo.init().then(async () => {
     const t = await repo.getMeta(THEME_KEY);
-    if (t === 'light' || t === 'dark') applyThemePref(t);
+    applyThemePref(t === 'system' || t === 'dark' ? t : 'light');
   });
   return ready;
 }
@@ -45,11 +46,38 @@ export async function loadSyncConfig(): Promise<SyncConfig | null> {
   }
 }
 
-export async function saveSyncConfig(cfg: SyncConfig | null): Promise<void> {
+async function saveSyncConfig(cfg: SyncConfig | null): Promise<void> {
   await repo.setMeta(SYNC_KEY, cfg ? JSON.stringify(cfg) : '');
 }
 
 export const sync = new SyncClient(repo, loadSyncConfig);
+export const cloud = new CloudApi();
+/** Open while the app is in front; the server says "changed" when another device saves. */
+export const live = new LiveLink({
+  getConfig: loadSyncConfig,
+  onChange: () => void sync.syncNow(),
+  onRemoved: () => void sync.syncNow(),
+});
+// A key the server no longer accepts can't open a live link either; stop retrying.
+sync.subscribe(() => sync.unauthorized && live.stop());
+
+/** The phone's model as its device name, e.g. "Pixel 8". */
+export function deviceName(): string {
+  const model = Platform.OS === 'android' ? String((Platform.constants as { Model?: string }).Model ?? '').trim() : '';
+  return model ? model.slice(0, 40) : 'Phone';
+}
+
+/**
+ * Switches this phone to a new sync config (or none). A different account
+ * means starting the swap from scratch, so everything here is uploaded to it.
+ */
+export async function switchSyncConfig(cfg: SyncConfig | null): Promise<void> {
+  const prev = await loadSyncConfig();
+  await saveSyncConfig(cfg);
+  if (prev?.url !== cfg?.url || prev?.token !== cfg?.token) await sync.resetProgress();
+  live.restart();
+  await sync.syncNow();
+}
 
 let syncVersion = 0;
 sync.subscribe(() => syncVersion++);

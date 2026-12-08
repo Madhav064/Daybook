@@ -7,7 +7,7 @@
     <script>
       // Set the theme before first paint so there's no flash of the wrong colours.
       try {
-        var p = localStorage.getItem('daybook.theme') || 'system';
+        var p = localStorage.getItem('daybook.theme') || 'light'; // light until the user picks
         var d = p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = d ? 'dark' : 'light';
       } catch (e) {}

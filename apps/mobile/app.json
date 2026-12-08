@@ -3,13 +3,13 @@
     "name": "Daybook",
     "slug": "daybook",
     "scheme": "daybook",
-    "version": "0.2.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "app.daybook.mobile",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#C2410C",
         "foregroundImage": "./assets/adaptive-foreground.png",

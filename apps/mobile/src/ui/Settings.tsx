@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Notifications from 'expo-notifications';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { decodeSetup } from '@daybook/core';
-import { loadSyncConfig, saveSyncConfig, saveThemePref, sync, useSync } from '../store';
+import { CloudError, decodeCode, deviceIdOf, isAccountToken, type CloudAccount, type SyncConfig } from '@daybook/core';
+import { cloud, deviceName, loadSyncConfig, saveThemePref, switchSyncConfig, sync, useSync } from '../store';
 import { ensureExactAlarms, getExactReminders, rescheduleReminders, setExactReminders, setupNotifications } from '../reminders';
 import { updateWidgets } from '../widget/handler';
 import { fonts, usePalette, useThemePref } from '../theme';
@@ -15,10 +15,12 @@ export function Settings({ onClose }: { onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const s = useSync();
   const themePref = useThemePref();
-  const [server, setServer] = useState<string | null>(null);
+  const [cfg, setCfg] = useState<SyncConfig | null | undefined>(undefined);
   const [scanning, setScanning] = useState(false);
   const [paste, setPaste] = useState('');
-  const [pasteError, setPasteError] = useState('');
+  const [syncError, setSyncError] = useState('');
+  const [joined, setJoined] = useState(false);
+  const handling = useRef(false);
   const [notif, setNotif] = useState<boolean | null>(null);
   const [exactOn, setExactOn] = useState(true);
   useEffect(() => {
@@ -26,22 +28,46 @@ export function Settings({ onClose }: { onClose: () => void }) {
   }, []);
   const [cam, requestCam] = useCameraPermissions();
 
+  const reloadCfg = useCallback(() => loadSyncConfig().then(setCfg), []);
   useEffect(() => {
-    void loadSyncConfig().then((c) => setServer(c?.url ?? ''));
+    void reloadCfg();
     void Notifications.getPermissionsAsync().then((r) => setNotif(r.granted));
-  }, []);
+  }, [reloadCfg]);
 
+  /** A scanned or pasted code: a one-time pairing code, or an older setup code. */
   const connect = async (text: string) => {
-    const cfg = decodeSetup(text);
-    if (!cfg) {
-      setPasteError("That doesn't look like a Daybook setup code.");
+    if (handling.current) return; // the camera reports the same code many times a second
+    const code = decodeCode(text);
+    if (!code) {
+      setSyncError("That doesn't look like a Daybook code.");
       return;
     }
-    setPasteError('');
+    handling.current = true;
     setScanning(false);
-    await saveSyncConfig(cfg);
-    setServer(cfg.url);
-    await sync.syncNow();
+    setSyncError('');
+    try {
+      const next = code.kind === 'pair' ? await cloud.claim(code.server, code.ticket, deviceName()) : code.config;
+      await switchSyncConfig(next);
+      setPaste('');
+      setJoined(true);
+      await reloadCfg();
+    } catch (e) {
+      setSyncError(
+        e instanceof CloudError && e.status === 410
+          ? 'That code was already used or has expired. Show a new one on your laptop.'
+          : e instanceof Error
+            ? e.message
+            : String(e),
+      );
+    } finally {
+      handling.current = false;
+    }
+  };
+
+  const leave = async () => {
+    await switchSyncConfig(null);
+    setJoined(false);
+    await reloadCfg();
   };
 
   const status =
@@ -69,7 +95,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
         {scanning ? (
           <View style={{ flex: 1, padding: 20 }}>
             <T muted style={{ marginBottom: 12 }}>
-              On your laptop, open Daybook → Sync, and point the camera at the code.
+              On your laptop, open Daybook, click the sync status at the bottom left, and point the camera at the code.
             </T>
             <View style={{ flex: 1, borderRadius: 20, overflow: 'hidden', backgroundColor: '#000' }}>
               <CameraView
@@ -89,51 +115,59 @@ export function Settings({ onClose }: { onClose: () => void }) {
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot, marginRight: 8 }} />
                 <T weight="medium">{status}</T>
               </View>
-              {!!server && (
-                <T faint numberOfLines={1} style={{ fontSize: 13, marginTop: 4 }}>
-                  {server}
+              {joined && (
+                <T style={{ color: '#16A34A', fontSize: 14, marginTop: 8 }} weight="medium">
+                  ✓ You're synced. Changes now show up on both devices.
                 </T>
               )}
-              <T muted style={{ fontSize: 14, marginTop: 10, lineHeight: 20 }}>
-                Your calendar is stored on this phone and works offline. Sync swaps changes with your laptop whenever there's
-                internet.
-              </T>
-              <View style={{ flexDirection: 'row', marginTop: 12, flexWrap: 'wrap' }}>
-                <Button
-                  label={server ? 'Scan again' : 'Scan code from laptop'}
-                  kind="primary"
-                  onPress={async () => {
-                    if (!cam?.granted && !(await requestCam()).granted) return;
-                    setScanning(true);
-                  }}
-                />
-                {!!server && <Button label="Sync now" onPress={() => void sync.syncNow()} style={{ marginLeft: 6 }} />}
-              </View>
-              <TextInput
-                value={paste}
-                onChangeText={setPaste}
-                onSubmitEditing={() => void connect(paste)}
-                placeholder="…or paste a setup code"
-                placeholderTextColor={p.ink3}
-                autoCapitalize="none"
-                autoCorrect={false}
-                style={{ marginTop: 12, height: 44, borderRadius: 10, paddingHorizontal: 12, backgroundColor: p.sunken, color: p.ink, fontFamily: fonts.regular }}
-              />
-              {!!pasteError && <T style={{ color: '#DC2626', fontSize: 13, marginTop: 6 }}>{pasteError}</T>}
-              {!!server && (
-                <Pressable
-                  onPress={async () => {
-                    await saveSyncConfig(null);
-                    setServer('');
-                    await sync.syncNow();
-                  }}
-                  style={{ marginTop: 12 }}
-                >
-                  <T faint style={{ fontSize: 13 }}>
-                    Disconnect this phone
-                  </T>
-                </Pressable>
+
+              {cfg && isAccountToken(cfg.token) ? (
+                <AccountPart cfg={cfg} onLeave={leave} />
+              ) : (
+                <>
+                  {cfg ? (
+                    <T muted style={{ fontSize: 14, marginTop: 10, lineHeight: 20 }}>
+                      Syncing through your own server ({hostOf(cfg.url)}). To move to Daybook Cloud, open Sync on your laptop, choose
+                      Switch to Daybook Cloud, then scan the new code here.
+                    </T>
+                  ) : (
+                    <T muted style={{ fontSize: 14, marginTop: 10, lineHeight: 20 }}>
+                      Your calendar is stored on this phone and works offline. To sync it with your laptop, open Daybook there,
+                      click Set up sync, then scan the code it shows.
+                    </T>
+                  )}
+                  <View style={{ flexDirection: 'row', marginTop: 12, flexWrap: 'wrap' }}>
+                    <Button
+                      label={cfg ? 'Scan new code' : 'Scan code from laptop'}
+                      kind="primary"
+                      onPress={async () => {
+                        if (!cam?.granted && !(await requestCam()).granted) return;
+                        setSyncError('');
+                        setScanning(true);
+                      }}
+                    />
+                    {!!cfg && <Button label="Sync now" onPress={() => void sync.syncNow()} style={{ marginLeft: 6 }} />}
+                  </View>
+                  <TextInput
+                    value={paste}
+                    onChangeText={setPaste}
+                    onSubmitEditing={() => void connect(paste)}
+                    placeholder="…or paste a code"
+                    placeholderTextColor={p.ink3}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    style={{ marginTop: 12, height: 44, borderRadius: 10, paddingHorizontal: 12, backgroundColor: p.sunken, color: p.ink, fontFamily: fonts.regular }}
+                  />
+                  {!!cfg && (
+                    <Pressable onPress={() => void leave()} style={{ marginTop: 12 }}>
+                      <T faint style={{ fontSize: 13 }}>
+                        Disconnect this phone
+                      </T>
+                    </Pressable>
+                  )}
+                </>
               )}
+              {!!syncError && <T style={{ color: '#DC2626', fontSize: 13, marginTop: 8 }}>{syncError}</T>}
             </View>
 
             <View style={{ height: 24 }} />
@@ -195,4 +229,127 @@ export function Settings({ onClose }: { onClose: () => void }) {
       </View>
     </Modal>
   );
+}
+
+/** Devices on the account, and leaving. */
+function AccountPart({ cfg, onLeave }: { cfg: SyncConfig; onLeave: () => Promise<void> }) {
+  const p = usePalette();
+  const [info, setInfo] = useState<CloudAccount | null>(null);
+  const [loadError, setLoadError] = useState<CloudError | null>(null);
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      setInfo(await cloud.account(cfg));
+      setLoadError(null);
+    } catch (e) {
+      setLoadError(e instanceof CloudError ? e : new CloudError(0, String(e)));
+    }
+  }, [cfg]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useEffect(() => {
+    if (!confirm) return;
+    const id = setTimeout(() => setConfirm(''), 4000);
+    return () => clearTimeout(id);
+  }, [confirm]);
+
+  const twice = (id: string, fn: () => Promise<void>) => {
+    if (confirm !== id) return setConfirm(id);
+    setConfirm('');
+    setBusy(true);
+    setError('');
+    fn()
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false));
+  };
+
+  if (loadError?.status === 401) {
+    return (
+      <>
+        <T muted style={{ fontSize: 14, marginTop: 10, lineHeight: 20 }}>
+          This phone isn't connected any more: it was removed from another device, or the account was deleted. Your calendar is
+          still here.
+        </T>
+        <Button label="Set up again" kind="primary" onPress={() => void onLeave()} style={{ marginTop: 12, alignSelf: 'flex-start' }} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <View style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: p.line, paddingTop: 10 }}>
+        {info ? (
+          info.devices.map((d) => (
+            <View key={d.id} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}>
+              <View style={{ flex: 1 }}>
+                <T weight="medium">{d.name}</T>
+                <T faint style={{ fontSize: 13, marginTop: 1 }}>
+                  {d.current ? 'This phone' : seen(d.lastSeen)}
+                </T>
+              </View>
+              {!d.current && (
+                <Button
+                  label={confirm === d.id ? 'Remove?' : 'Remove'}
+                  kind={confirm === d.id ? 'danger' : 'ghost'}
+                  disabled={busy}
+                  onPress={() =>
+                    twice(d.id, async () => {
+                      await cloud.removeDevice(cfg, d.id);
+                      await load();
+                    })
+                  }
+                />
+              )}
+            </View>
+          ))
+        ) : (
+          <T faint style={{ fontSize: 13.5 }}>
+            {loadError ? "Can't reach the server right now. Your calendar still works offline." : 'Loading…'}
+          </T>
+        )}
+      </View>
+      <View style={{ flexDirection: 'row', marginTop: 8, flexWrap: 'wrap' }}>
+        {/* Text button: pull it left so its label lines up with the text above. */}
+        <Button label="Sync now" onPress={() => void sync.syncNow()} style={{ marginLeft: -16 }} />
+      </View>
+      {!!error && <T style={{ color: '#DC2626', fontSize: 13, marginTop: 6 }}>{error}</T>}
+      <Pressable
+        disabled={busy}
+        onPress={() =>
+          twice('leave', async () => {
+            try {
+              await cloud.removeDevice(cfg, deviceIdOf(cfg.token) ?? '');
+            } catch (e) {
+              if (!(e instanceof CloudError && e.status === 401)) throw e;
+            }
+            await onLeave();
+          })
+        }
+        style={{ marginTop: 12 }}
+      >
+        <T faint style={{ fontSize: 13, color: confirm === 'leave' ? '#DC2626' : undefined }}>
+          {confirm === 'leave' ? 'Tap again to stop syncing this phone (it keeps its calendar)' : 'Leave sync on this phone'}
+        </T>
+      </Pressable>
+    </>
+  );
+}
+
+/** The server refreshes "last seen" every 10 minutes or so. */
+function seen(ms: number): string {
+  const m = Math.round((Date.now() - ms) / 60_000);
+  if (m < 15) return 'Active now';
+  if (m < 60) return `Last seen ${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `Last seen ${h} h ago`;
+  const days = Math.round(h / 24);
+  return `Last seen ${days} day${days === 1 ? '' : 's'} ago`;
+}
+
+function hostOf(url: string): string {
+  return url.replace(/^https?:\/\//, '').split('/')[0];
 }

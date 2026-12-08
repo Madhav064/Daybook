@@ -1,125 +1,192 @@
 /**
- * Daybook sync server.
+ * Daybook sync service: many accounts, one Worker.
  *
- * One endpoint does everything: POST /sync with
- *   { since: number, changes: Item[] }
- * The server keeps each change only if it's newer than what it has (by the
- * item's clock stamp), then replies with every item changed after `since`:
- *   { cursor: number, items: Item[], more: boolean }
+ * Each account lives in its own Durable Object (see account.ts). This Worker
+ * only reads the account id from the request and hands the request to that
+ * object, which checks the device's key itself.
  *
- * Every device holds the full calendar locally; this is just the meeting point.
+ *   POST   /v1/accounts         create an account; returns the first device's token
+ *   POST   /v1/pair             (device) one-time pairing ticket for a QR code
+ *   POST   /v1/pair/claim       trade a ticket for a new device's token
+ *   POST   /v1/sync             (device) { since, changes, timezone } → { cursor, items, more }
+ *   GET    /v1/live             (device) WebSocket; the server sends {"type":"changed"} on new data
+ *   GET    /v1/account          (device) devices, Claude status, time zone
+ *   PATCH  /v1/devices/:id      (device) rename a device
+ *   DELETE /v1/devices/:id      (device) remove a device (yourself = leave)
+ *   DELETE /v1/account          (device) delete everything
+ *   POST   /v1/claude           (device) make a new Claude connector link
+ *   DELETE /v1/claude           (device) turn the connector off
+ *   POST   /mcp/<account>.<key> the Claude connector (Model Context Protocol)
+ *
+ * "(device)" means `Authorization: Bearer <accountId>.<deviceId>.<secret>`.
+ * POST /sync is kept as an alias of /v1/sync for older app versions.
  */
+import type { Account, Reply } from './account';
+import type { Limiter } from './limiter';
+import { hash, parseAccountSecret, parseDeviceToken, randomId, type DeviceToken } from './util';
 
-import { handleMcp } from './mcp';
+export { Account } from './account';
+export { Limiter } from './limiter';
 
 export interface Env {
-  DB: D1Database;
-  SYNC_TOKEN: string;
-  /** Secret part of the Claude connector URL: /mcp/<MCP_SECRET> */
-  MCP_SECRET: string;
-  /** The user's IANA time zone, e.g. Asia/Kolkata */
-  TIMEZONE: string;
+  ACCOUNTS: DurableObjectNamespace<Account>;
+  LIMITER: DurableObjectNamespace<Limiter>;
+  /** If set, creating an account needs this key (for a private, self-hosted server). */
+  SIGNUP_KEY?: string;
+  /** New accounts allowed per IP address per hour. Default 10. */
+  SIGNUPS_PER_HOUR?: string;
+  /** New accounts allowed in total per day. Default 1000. */
+  SIGNUPS_PER_DAY?: string;
 }
 
-interface SyncRequest {
-  since?: number;
-  changes?: unknown[];
-}
-
-const PAGE = 1000;
-const MAX_CHANGES = 5000;
+const MAX_BODY = 8 * 1024 * 1024;
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method === 'OPTIONS') return cors(new Response(null, { status: 204 }));
     const url = new URL(req.url);
+    const path = url.pathname.replace(/\/+$/, '') || '/';
 
-    if (url.pathname === '/health') return json({ ok: true });
+    try {
+      if (path === '/') {
+        return cors(
+          new Response('Daybook sync service. https://github.com/Madhav064/Daybook\n', {
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          }),
+        );
+      }
+      if (path === '/health') return json({ ok: true });
+      // A stable address for the privacy policy (app stores ask for one).
+      if (path === '/privacy') return Response.redirect('https://github.com/Madhav064/Daybook/blob/main/PRIVACY.md', 302);
 
-    // Claude connector. The secret lives in the path because Claude's custom
-    // connectors are added by URL.
-    if (url.pathname.startsWith('/mcp/')) {
-      const given = url.pathname.slice('/mcp/'.length).replace(/\/+$/, '');
-      if (!env.MCP_SECRET || !(await sameSecret(given, env.MCP_SECRET))) return json({ error: 'not found' }, 404);
-      return handleMcp(req, env);
+      // Claude connector: the account and its key are in the link itself.
+      if (path.startsWith('/mcp/')) {
+        const key = parseAccountSecret(path.slice('/mcp/'.length));
+        if (!key) return json({ error: 'not found' }, 404);
+        return account(env, key.accountId).fetch(req);
+      }
+
+      // Live connection: browsers can't set headers on a WebSocket, so the
+      // token travels as a subprotocol: new WebSocket(url, ['daybook', token]).
+      if (path === '/v1/live') {
+        const token = (req.headers.get('Sec-WebSocket-Protocol') ?? '')
+          .split(',')
+          .map((p) => parseDeviceToken(p))
+          .find((t) => t !== null);
+        if (!token) return json({ error: 'unauthorized' }, 401);
+        return account(env, token.accountId).fetch(req);
+      }
+
+      if (req.method === 'POST' && path === '/v1/accounts') return await signup(req, env);
+      if (req.method === 'POST' && path === '/v1/pair/claim') return await claim(req, env);
+
+      const auth = req.headers.get('Authorization') ?? '';
+      const token = parseDeviceToken(auth.startsWith('Bearer ') ? auth.slice(7) : '');
+      if (!token) return json({ error: 'unauthorized' }, 401);
+      return await deviceRoute(req, env, path, token, url.origin);
+    } catch (e) {
+      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      console.error(e);
+      return json({ error: 'server error' }, 500);
     }
-
-    if (!env.SYNC_TOKEN || !(await authorized(req, env.SYNC_TOKEN))) {
-      return json({ error: 'unauthorized' }, 401);
-    }
-    if (url.pathname === '/sync' && req.method === 'POST') return sync(req, env);
-    return json({ error: 'not found' }, 404);
   },
 };
 
-async function sync(req: Request, env: Env): Promise<Response> {
-  let body: SyncRequest;
+async function deviceRoute(req: Request, env: Env, path: string, t: DeviceToken, origin: string): Promise<Response> {
+  const acct = account(env, t.accountId);
+  const device = path.match(/^\/v1\/devices\/([A-Za-z0-9_-]{1,64})$/)?.[1];
+
+  switch (`${req.method} ${device ? '/v1/devices/:id' : path}`) {
+    case 'POST /sync':
+    case 'POST /v1/sync':
+      return reply(await acct.sync(t.deviceId, t.secret, await body(req)));
+
+    case 'POST /v1/pair': {
+      const r = await acct.pair(t.deviceId, t.secret);
+      return reply(r.ok ? { ok: true, data: { ticket: `${t.accountId}.${r.data.secret}`, expiresAt: r.data.expiresAt } } : r);
+    }
+
+    case 'GET /v1/account':
+      return reply(await acct.info(t.deviceId, t.secret));
+
+    case 'DELETE /v1/account':
+      return reply(await acct.deleteAccount(t.deviceId, t.secret));
+
+    case 'PATCH /v1/devices/:id':
+      return reply(await acct.renameDevice(t.deviceId, t.secret, device!, (await body(req))?.name));
+
+    case 'DELETE /v1/devices/:id':
+      return reply(await acct.removeDevice(t.deviceId, t.secret, device!));
+
+    case 'POST /v1/claude': {
+      const r = await acct.connectClaude(t.deviceId, t.secret);
+      return reply(r.ok ? { ok: true, data: { url: `${origin}/mcp/${t.accountId}.${r.data.secret}` } } : r);
+    }
+
+    case 'DELETE /v1/claude':
+      return reply(await acct.disconnectClaude(t.deviceId, t.secret));
+  }
+  return json({ error: 'not found' }, 404);
+}
+
+async function signup(req: Request, env: Env): Promise<Response> {
+  const b = await body(req);
+  if (env.SIGNUP_KEY && b?.signupKey !== env.SIGNUP_KEY) return json({ error: 'This server is private.' }, 403);
+
+  const ip = req.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const limiter = env.LIMITER.get(env.LIMITER.idFromName('signups'));
+  const allowed = await limiter.allow(await hash(ip), num(env.SIGNUPS_PER_HOUR, 10), num(env.SIGNUPS_PER_DAY, 1000));
+  if (!allowed) return json({ error: 'Too many new accounts right now. Try again later.' }, 429);
+
+  const accountId = randomId(16);
+  const r = await account(env, accountId).create(accountId, b?.timezone, b?.deviceName);
+  if (!r.ok) return reply(r);
+  return json({ token: `${accountId}.${r.data.deviceId}.${r.data.secret}`, accountId, deviceId: r.data.deviceId }, 201);
+}
+
+async function claim(req: Request, env: Env): Promise<Response> {
+  const b = await body(req);
+  const ticket = parseAccountSecret(typeof b?.ticket === 'string' ? b.ticket : '');
+  if (!ticket) return json({ error: 'That code is not a Daybook pairing code.' }, 400);
+  const r = await account(env, ticket.accountId).claim(ticket.secret, b?.deviceName);
+  if (!r.ok) return reply(r);
+  return json({ token: `${ticket.accountId}.${r.data.deviceId}.${r.data.secret}`, accountId: ticket.accountId, deviceId: r.data.deviceId });
+}
+
+function account(env: Env, accountId: string) {
+  return env.ACCOUNTS.get(env.ACCOUNTS.idFromName(accountId));
+}
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Reads a JSON object body (or nothing). */
+async function body(req: Request): Promise<Record<string, any> | null> {
+  if (Number(req.headers.get('Content-Length') ?? 0) > MAX_BODY) throw new HttpError(413, 'request too large');
+  const text = await req.text();
+  if (!text) return null;
+  if (text.length > MAX_BODY) throw new HttpError(413, 'request too large');
   try {
-    body = await req.json();
+    const v = JSON.parse(text);
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
   } catch {
-    return json({ error: 'invalid JSON' }, 400);
+    throw new HttpError(400, 'invalid JSON');
   }
-  const since = Number.isFinite(body.since) ? Number(body.since) : 0;
-  const changes = Array.isArray(body.changes) ? body.changes : [];
-  if (changes.length > MAX_CHANGES) return json({ error: `at most ${MAX_CHANGES} changes per request` }, 413);
-
-  const valid = changes.filter(isItem);
-  if (valid.length) {
-    // Each accepted write gets the next sequence number. Older stamps are ignored.
-    const upsert = env.DB.prepare(
-      `INSERT INTO items (id, hlc, data, seq)
-       VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(seq), 0) + 1 FROM items))
-       ON CONFLICT(id) DO UPDATE SET
-         hlc = excluded.hlc,
-         data = excluded.data,
-         seq = (SELECT COALESCE(MAX(seq), 0) + 1 FROM items)
-       WHERE excluded.hlc > items.hlc`,
-    );
-    await env.DB.batch(valid.map((c) => upsert.bind(c.id, c.hlc, JSON.stringify(c))));
-  }
-
-  const { results } = await env.DB.prepare(
-    'SELECT data, seq FROM items WHERE seq > ?1 ORDER BY seq LIMIT ?2',
-  )
-    .bind(since, PAGE + 1)
-    .all<{ data: string; seq: number }>();
-
-  const more = results.length > PAGE;
-  const page = more ? results.slice(0, PAGE) : results;
-  return json({
-    cursor: page.length ? page[page.length - 1].seq : since,
-    items: page.map((r) => JSON.parse(r.data)),
-    more,
-    accepted: valid.length,
-  });
 }
 
-function isItem(x: unknown): x is { id: string; hlc: string } {
-  const o = x as { id?: unknown; hlc?: unknown };
-  return (
-    !!o &&
-    typeof o.id === 'string' &&
-    o.id.length > 0 &&
-    o.id.length <= 64 &&
-    typeof o.hlc === 'string' &&
-    o.hlc.length <= 128
-  );
+function reply<T>(r: Reply<T>): Response {
+  return r.ok ? json(r.data ?? { ok: true }) : json({ error: r.error }, r.status);
 }
 
-/** Constant-time comparison of the bearer token. */
-async function authorized(req: Request, secret: string): Promise<boolean> {
-  const header = req.headers.get('Authorization') ?? '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-  return sameSecret(token, secret);
-}
-
-async function sameSecret(given: string, secret: string): Promise<boolean> {
-  const enc = new TextEncoder();
-  const [a, b] = await Promise.all([
-    crypto.subtle.digest('SHA-256', enc.encode(given)),
-    crypto.subtle.digest('SHA-256', enc.encode(secret)),
-  ]);
-  return crypto.subtle.timingSafeEqual(a, b);
+function num(v: string | undefined, fallback: number): number {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
 function json(data: unknown, status = 200): Response {
@@ -133,7 +200,7 @@ function json(data: unknown, status = 200): Response {
 
 function cors(res: Response): Response {
   res.headers.set('Access-Control-Allow-Origin', '*');
-  res.headers.set('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
+  res.headers.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
   res.headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   res.headers.set('Access-Control-Max-Age', '86400');
   return res;

@@ -15,9 +15,9 @@ Get the latest version from the **[Releases page](https://github.com/Madhav064/D
 - 🖥️ **Windows 10/11:** [`Daybook-…-windows-x64-setup.exe`](https://github.com/Madhav064/Daybook/releases/latest). Run it. If Windows says "Windows protected your PC", click **More info → Run anyway**.
 - 📱 **Android:** [`Daybook-…-android.apk`](https://github.com/Madhav064/Daybook/releases/latest). Open it on your phone and allow installing from your browser or Files app.
 
-Both apps share one version number, and each release has both files. Coming from Android 0.1.x? Uninstall the old app once before installing 0.2.0 or later (it was signed with a different key), then pair it with your laptop again; your events come back from your sync server.
+Both apps share one version number, and each release has both files. Coming from Android 0.1.x? Uninstall the old app once first (it was signed with a different key).
 
-Both work on their own straight away. Sync and the Claude connector are optional and need your own small server (see [Run it yourself](#run-it-yourself)).
+Both work on their own straight away. To sync them, open **Sync** on the laptop, press **Set up sync** and scan the code with your phone. That's it: no account, no password, and it's free.
 
 ---
 
@@ -42,11 +42,11 @@ Google Calendar kept showing sync errors and didn't work well offline. I wanted 
 | 🔁 **Repeating events** | Daily, weekdays, weekly on chosen days, monthly, yearly |
 | ⏰ **On-time reminders** | Two minutes before by default; ring even with no internet |
 | 📴 **Works offline** | Everything is stored on the device; changes sync later |
-| 🔄 **Automatic sync** | Laptop ↔ phone through your own small server; newest edit wins |
+| 🔄 **One-scan sync** | Set up on the laptop, scan a QR code with the phone; changes show up on the other device within a second |
 | 🖥️ **Desktop widget** | Lives on the wallpaper, stays behind your windows, survives "Show desktop" |
 | 📱 **Home-screen widget** | Today and what's next on your Android home screen |
 | 🤖 **Claude connector** | Ask Claude (even by voice) to add, move, find or delete things |
-| 🌗 **Light & dark mode** | Follows your system, or pick one |
+| 🌗 **Light & dark mode** | Light by default; switch to dark or follow your system |
 
 ---
 
@@ -81,19 +81,19 @@ Google Calendar kept showing sync errors and didn't work well offline. I wanted 
 ```
    Laptop app  ─┐                         ┌─  Phone app
   (works offline)│   ←  sync when online → │ (works offline)
-                 └──►  Your sync server  ◄─┘
-                        (Cloudflare, free)
+                 └──►  Daybook Cloud  ◄────┘
+                    (or your own server)
                               ▲
                               │  "add dentist Friday 4pm"
                             Claude
 ```
 
 1. **Each device keeps the full calendar** in a small local database. Nothing waits on the network.
-2. **When there's internet**, each device sends its changes to your own tiny server and picks up changes from the others.
+2. **When there's internet**, each device sends its changes to the sync server, which tells your other devices straight away so they pick them up.
 3. **If two devices change the same thing offline**, the most recent change wins — no conflicts to resolve.
 4. **Claude talks to the same server**, so anything you ask Claude to add shows up on your laptop and phone.
 
-Your data stays yours: the server is a private one you deploy to your own free Cloudflare account, protected by a secret key.
+**Privacy:** each device has its own secret key, there are no ads or analytics, and **Delete account** erases everything from the server at once. Daybook Cloud is **not end-to-end encrypted** (the Claude connector needs to read your calendar), so if you'd rather nobody else could, [run your own server](#your-own-sync-server). Details in the [privacy policy](PRIVACY.md).
 
 ---
 
@@ -101,8 +101,8 @@ Your data stays yours: the server is a private one you deploy to your own free C
 
 - **Add something:** press **N** (laptop) or the **+** button (phone).
 - **Move around:** **←/→** to change week, **T** for today, **D / W / M** for day/week/month.
-- **Pair your phone:** on the laptop click the sync status (bottom-left) → scan the QR code from the phone's *Settings → Scan code from laptop*.
-- **Ask Claude:** add the Daybook connector in Claude's *Settings → Connectors*, then say things like:
+- **Sync your phone:** on the laptop click **Sync is off** (bottom-left) → **Set up sync**, then on the phone open *Settings → Scan code from laptop*. Add more devices later with **+ Add a phone**.
+- **Ask Claude:** on the laptop open Sync → **Connect Claude**, then paste the link in Claude under *Settings → Connectors → Add custom connector*. Now say things like:
   - "What's on my calendar this week?"
   - "Add gym every Monday, Wednesday and Friday at 7am"
   - "Move my dentist appointment to 5pm"
@@ -115,7 +115,7 @@ Your data stays yours: the server is a private one you deploy to your own free C
 - **React + TypeScript** for the laptop app, wrapped as a native Windows app with **Tauri (Rust)**
 - **React Native (Expo)** for the Android app and its home-screen widget
 - **SQLite** on every device for offline storage
-- **Cloudflare Workers + D1** for the sync server and the Claude connector (**Model Context Protocol**)
+- **Cloudflare Workers + Durable Objects** for the sync service (one small database per account, live updates over WebSockets) and the Claude connector (**Model Context Protocol**)
 - One shared TypeScript package for the calendar logic (repeats, reminders, sync), with tests
 
 ```
@@ -150,18 +150,19 @@ Without a signing key of your own the APK is signed with the standard debug key,
 
 **Making a release:** set the new version in both apps (and raise `expo.android.versionCode` in `apps/mobile/app.json`), write the notes in `docs/releases/v<version>.md`, commit, then run `scripts/release.ps1`. It builds the installer and the APK from that commit and puts them in a draft GitHub release.
 
-**Sync server** (from `server`, needs a free Cloudflare account):
+### Your own sync server
+
+Daybook Cloud runs the same code as the `server` folder. To keep your calendar on a server only you control (needs a free Cloudflare account), from `server`:
 
 ```bash
 npx wrangler login
-npx wrangler d1 create daybook          # put the id in wrangler.toml
-npm run migrate:remote
-npx wrangler secret put SYNC_TOKEN      # the key from Daybook → Sync → Generate
-npx wrangler secret put MCP_SECRET      # secret part of the Claude connector link
-npm run deploy
+npx wrangler secret put SIGNUP_KEY      # optional: only people with this key can create accounts
+npm run deploy                          # prints your server's address
 ```
 
-The Claude connector link is then `https://<your-worker>.workers.dev/mcp/<MCP_SECRET>` — add it in Claude under *Settings → Connectors → Add custom connector*.
+Then in the laptop app open **Sync → Other options → Own server**, paste the address (and the signup key, if you set one) and press **Create an account there**. Pairing your phone and connecting Claude work the same as on Daybook Cloud. Each account gets its own small database (a Durable Object), so one server can hold just your calendar or your whole family's.
+
+Run `npm run dev` for a local server, then `SYNC_URL=http://localhost:8787 npm test` to run the end-to-end tests against it. The full API is described at the top of [server/src/index.ts](server/src/index.ts).
 
 ---
 
@@ -169,6 +170,8 @@ The Claude connector link is then `https://<your-worker>.workers.dev/mcp/<MCP_SE
 
 - [x] Video demo
 - [x] Edit a single occurrence of a repeating event
+- [x] One-scan sync with live updates (Daybook Cloud)
+- [ ] Microsoft Store listing
 - [ ] Import from Google Calendar
 
 ---

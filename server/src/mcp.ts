@@ -32,7 +32,17 @@ import {
   type Occurrence,
   type Recurrence,
 } from '../../packages/core/src/index';
-import type { Env } from './index';
+
+/**
+ * What the connector needs from an account: its items, a way to save changes
+ * (which also tells the account's devices), and the user's time zone.
+ */
+export interface McpEnv {
+  all(): Item[] | Promise<Item[]>;
+  maxHlc(): string | null | Promise<string | null>;
+  save(items: Item[]): void | Promise<void>;
+  timezone: string;
+}
 
 const DEVICE = 'claude';
 const SUPPORTED_PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -48,7 +58,7 @@ interface RpcRequest {
   params?: any;
 }
 
-export async function handleMcp(req: Request, env: Env): Promise<Response> {
+export async function handleMcp(req: Request, env: McpEnv): Promise<Response> {
   if (req.method === 'GET') return new Response('Daybook MCP endpoint. Use POST.', { status: 405, headers: { Allow: 'POST' } });
   if (req.method === 'DELETE') return new Response(null, { status: 204 });
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
@@ -71,7 +81,7 @@ export async function handleMcp(req: Request, env: Env): Promise<Response> {
   return json(Array.isArray(body) ? replies : replies[0]);
 }
 
-async function dispatch(msg: RpcRequest, env: Env) {
+async function dispatch(msg: RpcRequest, env: McpEnv) {
   const isNotification = msg.id === undefined || msg.id === null;
   try {
     switch (msg.method) {
@@ -120,36 +130,27 @@ const json = (data: unknown) => new Response(JSON.stringify(data), { headers: { 
 // Data access
 // ---------------------------------------------------------------------------
 
-async function loadAll(env: Env): Promise<Item[]> {
-  const { results } = await env.DB.prepare('SELECT data FROM items').all<{ data: string }>();
-  return results.map((r) => JSON.parse(r.data) as Item);
+async function loadAll(env: McpEnv): Promise<Item[]> {
+  return env.all();
 }
 
-async function live(env: Env): Promise<Item[]> {
+async function live(env: McpEnv): Promise<Item[]> {
   return (await loadAll(env)).filter((i) => !i.deleted);
 }
 
 /** A clock that is guaranteed to stamp newer than anything already stored. */
-async function clock(env: Env): Promise<Hlc> {
-  const row = await env.DB.prepare('SELECT MAX(hlc) AS m FROM items').first<{ m: string | null }>();
+async function clock(env: McpEnv): Promise<Hlc> {
+  const latest = await env.maxHlc();
   const h = new Hlc(DEVICE);
-  if (row?.m) h.observe(row.m);
+  if (latest) h.observe(latest);
   return h;
 }
 
-async function save(env: Env, items: Item[]): Promise<void> {
-  const upsert = env.DB.prepare(
-    `INSERT INTO items (id, hlc, data, seq)
-     VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(seq), 0) + 1 FROM items))
-     ON CONFLICT(id) DO UPDATE SET
-       hlc = excluded.hlc, data = excluded.data,
-       seq = (SELECT COALESCE(MAX(seq), 0) + 1 FROM items)
-     WHERE excluded.hlc > items.hlc`,
-  );
-  await env.DB.batch(items.map((i) => upsert.bind(i.id, i.hlc, JSON.stringify(i))));
+async function save(env: McpEnv, items: Item[]): Promise<void> {
+  await env.save(items);
 }
 
-async function findItem(env: Env, idOrPrefix: unknown): Promise<Item> {
+async function findItem(env: McpEnv, idOrPrefix: unknown): Promise<Item> {
   const id = String(idOrPrefix ?? '').trim().toLowerCase();
   if (id.length < 4) throw new Error('Give the item id (at least the first 4 characters) from get_agenda or search_items.');
   const matches = (await live(env)).filter((i) => i.id.toLowerCase().startsWith(id));
@@ -162,12 +163,12 @@ async function findItem(env: Env, idOrPrefix: unknown): Promise<Item> {
 // Time helpers
 // ---------------------------------------------------------------------------
 
-function tz(env: Env): string {
-  return env.TIMEZONE || 'UTC';
+function tz(env: McpEnv): string {
+  return env.timezone || 'UTC';
 }
 
 /** Current wall-clock time in the user's zone, as a floating Date. */
-function nowLocal(env: Env): Date {
+function nowLocal(env: McpEnv): Date {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-CA', {
       timeZone: tz(env),
@@ -190,7 +191,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const longDate = (d: Date) => `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
-function header(env: Env): string {
+function header(env: McpEnv): string {
   const n = nowLocal(env);
   return `Now: ${longDate(n)}, ${hhmm(n)} (${tz(env)}).`;
 }
@@ -282,7 +283,7 @@ interface Tool {
   description: string;
   inputSchema: Record<string, unknown>;
   annotations?: Record<string, unknown>;
-  run: (args: any, env: Env) => Promise<string>;
+  run: (args: any, env: McpEnv) => Promise<string>;
 }
 
 const CAL_PROP = {

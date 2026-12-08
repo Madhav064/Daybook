@@ -1,12 +1,19 @@
 /**
  * End-to-end sync test against a running server.
- * Run with: SYNC_URL=http://localhost:8787 SYNC_TOKEN=local-dev-token npx vitest run sync.e2e
+ * Run with: SYNC_URL=http://localhost:8787 npx vitest run sync.e2e
+ * (creates a fresh account, or uses SYNC_TOKEN if you give one)
  */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { Repo, SyncClient, type Item, type StorageAdapter } from './index';
 
 const URL_ = process.env.SYNC_URL;
-const TOKEN = process.env.SYNC_TOKEN ?? '';
+let TOKEN = process.env.SYNC_TOKEN ?? '';
+
+beforeAll(async () => {
+  if (!URL_ || TOKEN) return;
+  const res = await fetch(`${URL_}/v1/accounts`, { method: 'POST', body: JSON.stringify({ deviceName: 'sync e2e' }) });
+  TOKEN = ((await res.json()) as { token: string }).token;
+});
 
 class MemStore implements StorageAdapter {
   items = new Map<string, Item>();

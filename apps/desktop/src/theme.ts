@@ -8,7 +8,8 @@ const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
 
 export function getThemePref(): ThemePref {
   const v = localStorage.getItem(KEY);
-  return v === 'light' || v === 'dark' ? v : 'system';
+  // First run looks light; System only once the user picks it.
+  return v === 'system' || v === 'dark' ? v : 'light';
 }
 
 function apply(pref: ThemePref) {

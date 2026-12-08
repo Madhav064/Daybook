@@ -28,7 +28,11 @@ export class SyncClient {
   status: SyncStatus = 'off';
   lastSyncedAt: Date | null = null;
   lastError = '';
+  /** The server said this device's key is no longer valid (removed, or the account was deleted). */
+  unauthorized = false;
   private running = false;
+  /** Bumped by resetProgress, so a sync that started before a switch doesn't write over it. */
+  private generation = 0;
   private again = false;
   private listeners = new Set<() => void>();
 
@@ -49,16 +53,28 @@ export class SyncClient {
     for (const fn of this.listeners) fn();
   }
 
+  /** Forget what was sent and received, so the next sync swaps everything (after switching accounts). */
+  async resetProgress(): Promise<void> {
+    this.generation++;
+    this.unauthorized = false;
+    await this.repo.setMeta(CURSOR_KEY, '0');
+    await this.repo.setMeta(PUSHED_KEY, '');
+  }
+
   async syncNow(): Promise<void> {
     if (this.running) {
       this.again = true;
       return;
     }
     const cfg = await this.getConfig();
-    if (!cfg?.url || !cfg.token) return this.set('off');
+    if (!cfg?.url || !cfg.token) {
+      this.unauthorized = false;
+      return this.set('off');
+    }
     if (!validServerUrl(cfg.url)) return this.set('error', 'Server address looks wrong');
 
     this.running = true;
+    const gen = this.generation;
     this.set('syncing');
     try {
       let since = Number((await this.repo.getMeta(CURSOR_KEY)) ?? 0);
@@ -72,22 +88,32 @@ export class SyncClient {
           res = await this.fetchImpl(`${cfg.url.trim().replace(/\/+$/, '')}/sync`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.token.trim()}` },
-            body: JSON.stringify({ since, changes }),
+            body: JSON.stringify({ since, changes, timezone: localTimezone() }),
           });
         } catch {
           // Only a failed request counts as "offline".
           throw new SyncError('offline', 'No connection');
         }
-        if (res.status === 401) throw new SyncError('error', 'Wrong sync key');
+        if (res.status === 401) {
+          this.unauthorized = true;
+          throw new SyncError('error', 'Not connected any more · set up sync again');
+        }
         if (!res.ok) throw new SyncError('error', `Server said ${res.status}`);
         const data = (await res.json()) as SyncResponse;
         this.repo.merge(data.items);
+        // Switched to another account meanwhile: keep what came in, but don't record
+        // this server's progress over the reset. The follow-up run starts afresh.
+        if (gen !== this.generation) {
+          this.again = true;
+          break;
+        }
         since = data.cursor;
         changes = []; // pushed with the first page
         await this.repo.setMeta(CURSOR_KEY, String(since));
         if (page === 0) await this.repo.setMeta(PUSHED_KEY, pushedUpTo);
         if (!data.more) break;
       }
+      this.unauthorized = false;
       this.lastSyncedAt = new Date();
       this.set('idle');
     } catch (e) {
@@ -104,7 +130,8 @@ export class SyncClient {
 }
 
 // ---- pairing -------------------------------------------------------------
-// A "setup code" bundles the server address and key, e.g. for a QR code.
+// Older apps paired with a "setup code" bundling the server address and one
+// shared key. New servers use one-time pairing codes instead (see cloud.ts).
 
 const SETUP_PREFIX = 'daybook-setup:';
 
@@ -127,6 +154,15 @@ export function decodeSetup(text: string): SyncConfig | null {
   }
 }
 
+/** The device's IANA time zone, e.g. "Asia/Kolkata" (so Claude uses your local time). */
+export function localTimezone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** True for a plain http(s) address like https://daybook-sync.you.workers.dev */
 export function validServerUrl(url: string): boolean {
   try {
@@ -137,14 +173,6 @@ export function validServerUrl(url: string): boolean {
   }
 }
 
-/** A random 256-bit key, URL-safe. */
-export function generateSyncKey(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  let s = '';
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 
 class SyncError extends Error {
   constructor(
