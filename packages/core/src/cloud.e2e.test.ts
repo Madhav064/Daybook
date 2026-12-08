@@ -5,7 +5,7 @@
  * account isolation and deletion.
  */
 import { describe, expect, it } from 'vitest';
-import { Repo, SyncClient, type Item, type StorageAdapter } from './index';
+import { CloudApi, decodeCode, LiveLink, Repo, SyncClient, type Item, type StorageAdapter } from './index';
 
 const URL_ = process.env.SYNC_URL;
 
@@ -237,5 +237,36 @@ describe.skipIf(!URL_)('hosted service', () => {
     const r = await api(`/v1/devices/${me}`, { method: 'DELETE', token: laptop });
     expect(r.data).toEqual({ accountDeleted: true });
     expect((await api('/v1/account', { token: laptop })).status).toBe(401);
+  });
+
+  it('works end to end through the app-side client: set up, scan, live update, leave', async () => {
+    const api = new CloudApi();
+    const laptopCfg = await api.createAccount(URL_!, 'Laptop');
+    const { code } = await api.pair(laptopCfg);
+    const scanned = decodeCode(code);
+    expect(scanned?.kind).toBe('pair');
+    if (scanned?.kind !== 'pair') return;
+    const phoneCfg = await api.claim(scanned.server, scanned.ticket, 'Pixel 8');
+    expect((await api.account(laptopCfg)).devices.map((d) => d.name)).toEqual(['Laptop', 'Pixel 8']);
+
+    const laptop = await device(laptopCfg.token);
+    const phone = await device(phoneCfg.token);
+    let pings = 0;
+    const link = new LiveLink({ getConfig: async () => laptopCfg, onChange: () => pings++ });
+    link.start();
+    expect(await until(() => link.connected && pings === 1)).toBe(true); // "hello" on connect
+
+    const ev = phone.repo.create({ kind: 'event', title: 'Movie night', start: '2026-12-10T20:00', end: '2026-12-10T21:00' });
+    await phone.sync.syncNow();
+    expect(await until(() => pings === 2)).toBe(true);
+    await laptop.sync.syncNow();
+    expect(laptop.repo.get(ev.id)?.title).toBe('Movie night');
+    link.stop();
+
+    // The phone leaves; the laptop carries on.
+    const me = (await api.account(phoneCfg)).deviceId;
+    expect(await api.removeDevice(phoneCfg, me)).toEqual({ accountDeleted: false });
+    await expect(api.account(phoneCfg)).rejects.toMatchObject({ status: 401 });
+    expect((await api.account(laptopCfg)).devices).toHaveLength(1);
   });
 });

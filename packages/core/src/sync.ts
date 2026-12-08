@@ -49,6 +49,12 @@ export class SyncClient {
     for (const fn of this.listeners) fn();
   }
 
+  /** Forget what was sent and received, so the next sync swaps everything (after switching accounts). */
+  async resetProgress(): Promise<void> {
+    await this.repo.setMeta(CURSOR_KEY, '0');
+    await this.repo.setMeta(PUSHED_KEY, '');
+  }
+
   async syncNow(): Promise<void> {
     if (this.running) {
       this.again = true;
@@ -72,13 +78,13 @@ export class SyncClient {
           res = await this.fetchImpl(`${cfg.url.trim().replace(/\/+$/, '')}/sync`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.token.trim()}` },
-            body: JSON.stringify({ since, changes }),
+            body: JSON.stringify({ since, changes, timezone: localTimezone() }),
           });
         } catch {
           // Only a failed request counts as "offline".
           throw new SyncError('offline', 'No connection');
         }
-        if (res.status === 401) throw new SyncError('error', 'Wrong sync key');
+        if (res.status === 401) throw new SyncError('error', 'Not connected any more · set up sync again');
         if (!res.ok) throw new SyncError('error', `Server said ${res.status}`);
         const data = (await res.json()) as SyncResponse;
         this.repo.merge(data.items);
@@ -104,7 +110,8 @@ export class SyncClient {
 }
 
 // ---- pairing -------------------------------------------------------------
-// A "setup code" bundles the server address and key, e.g. for a QR code.
+// Older apps paired with a "setup code" bundling the server address and one
+// shared key. New servers use one-time pairing codes instead (see cloud.ts).
 
 const SETUP_PREFIX = 'daybook-setup:';
 
@@ -127,6 +134,15 @@ export function decodeSetup(text: string): SyncConfig | null {
   }
 }
 
+/** The device's IANA time zone, e.g. "Asia/Kolkata" (so Claude uses your local time). */
+export function localTimezone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** True for a plain http(s) address like https://daybook-sync.you.workers.dev */
 export function validServerUrl(url: string): boolean {
   try {
@@ -137,14 +153,6 @@ export function validServerUrl(url: string): boolean {
   }
 }
 
-/** A random 256-bit key, URL-safe. */
-export function generateSyncKey(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  let s = '';
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 
 class SyncError extends Error {
   constructor(
