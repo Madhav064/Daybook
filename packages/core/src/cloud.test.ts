@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CloudApi, CloudError, decodeCode, encodePairing, encodeSetup, isAccountToken, LiveLink } from './index';
+import { CloudApi, CloudError, decodeCode, encodePairing, encodeSetup, isAccountToken, LiveLink, Repo, SyncClient, type Item } from './index';
 
 const TOKEN = 'acct1234acct1234.dev12345.secretsecretsecret';
 
@@ -15,6 +15,12 @@ describe('pairing codes', () => {
       kind: 'key',
       config: { url: 'https://old.example.workers.dev', token: 'k' },
     });
+  });
+
+  it('only follows codes that point at https or a local server', () => {
+    expect(decodeCode('daybook-pair:{"s":"http://evil.example.com","t":"acct1234acct1234.ticketticket"}')).toBeNull();
+    expect(decodeCode('daybook-pair:{"s":"http://localhost:8787","t":"acct1234acct1234.ticketticket"}')?.kind).toBe('pair');
+    expect(decodeCode('daybook-pair:{"s":"http://192.168.1.20:8787","t":"acct1234acct1234.ticketticket"}')?.kind).toBe('pair');
   });
 
   it('rejects junk', () => {
@@ -160,5 +166,60 @@ describe('LiveLink', () => {
     l.start();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(FakeSocket.all).toHaveLength(0);
+  });
+});
+
+describe('SyncClient across an account switch', () => {
+  class Mem {
+    items = new Map<string, Item>();
+    meta = new Map<string, string>();
+    async loadItems() { return [...this.items.values()]; }
+    async saveItems(items: Item[]) { items.forEach((i) => this.items.set(i.id, i)); }
+    async getMeta(k: string) { return this.meta.get(k) ?? null; }
+    async setMeta(k: string, v: string) { this.meta.set(k, v); }
+  }
+
+  it('uploads everything to the new account even if an old sync was still running', async () => {
+    const repo = new Repo(new Mem());
+    await repo.init();
+    repo.create({ kind: 'event', title: 'Dentist', start: '2026-12-10T16:00' });
+
+    let cfg = { url: 'https://old.example.com', token: 'old-shared-key' };
+    let releaseOld!: () => void;
+    const sentToNew: unknown[][] = [];
+    const fake = (async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      if (url.startsWith('https://old.')) {
+        // The old server answers only after the switch has happened.
+        await new Promise<void>((r) => (releaseOld = r));
+        return new Response(JSON.stringify({ cursor: 120, items: [], more: false }));
+      }
+      sentToNew.push(body.changes);
+      return new Response(JSON.stringify({ cursor: 1, items: [], more: false }));
+    }) as unknown as typeof fetch;
+    const sync = new SyncClient(repo, async () => cfg, fake);
+
+    const first = sync.syncNow(); // in flight against the old server
+    await new Promise((r) => setTimeout(r, 0));
+    cfg = { url: 'https://new.example.com', token: TOKEN };
+    await sync.resetProgress();
+    void sync.syncNow(); // queued behind the running one
+    releaseOld();
+    await first;
+    for (let i = 0; i < 20 && !sentToNew.length; i++) await new Promise((r) => setTimeout(r, 0));
+
+    expect(sentToNew[0]?.map((i) => (i as Item).title)).toEqual(['Dentist']);
+    expect(await repo.getMeta('sync.cursor')).toBe('1');
+  });
+
+  it('remembers when the server no longer accepts this device', async () => {
+    const repo = new Repo(new Mem());
+    await repo.init();
+    const sync = new SyncClient(repo, async () => ({ url: 'https://d.example.com', token: TOKEN }), (async () =>
+      new Response('{"error":"unauthorized"}', { status: 401 })) as unknown as typeof fetch);
+    await sync.syncNow();
+    expect(sync.unauthorized).toBe(true);
+    await sync.resetProgress();
+    expect(sync.unauthorized).toBe(false);
   });
 });

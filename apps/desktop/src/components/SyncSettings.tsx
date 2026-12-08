@@ -4,6 +4,7 @@ import {
   CloudError,
   DEFAULT_SERVER,
   decodeCode,
+  deviceIdOf,
   encodeSetup,
   isAccountToken,
   validServerUrl,
@@ -374,7 +375,7 @@ function AccountView({ cfg: given, pairOnOpen, onDone }: { cfg: SyncConfig; pair
           onClick={() =>
             twice('leave', async () => {
               try {
-                if (info) await cloud.removeDevice(cfg, info.deviceId);
+                await cloud.removeDevice(cfg, deviceIdOf(cfg.token) ?? '');
               } catch (e) {
                 if (!(e instanceof CloudError && e.status === 401)) throw e;
               }

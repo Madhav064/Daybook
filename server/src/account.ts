@@ -147,7 +147,8 @@ export class Account extends DurableObject<Env> {
   }
 
   private async wipe(): Promise<void> {
-    for (const ws of this.ctx.getWebSockets()) safeClose(ws, 4000, 'account deleted');
+    // 4001 tells the apps to stop reconnecting: no key of this account works any more.
+    for (const ws of this.ctx.getWebSockets()) safeClose(ws, 4001, 'account deleted');
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.migrate();

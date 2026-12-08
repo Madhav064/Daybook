@@ -27,6 +27,13 @@ new_sqlite_classes = ["Account", "Limiter"]
 [env.cloud]
 routes = [{ pattern = "daybook.madhav70.live", custom_domain = true }]
 
+# Limits on new accounts: per IP address per hour (many homes share one
+# address, so not too low) and in total per day (high, so a busy day never
+# locks new people out).
+[env.cloud.vars]
+SIGNUPS_PER_HOUR = "30"
+SIGNUPS_PER_DAY = "20000"
+
 [[env.cloud.durable_objects.bindings]]
 name = "ACCOUNTS"
 class_name = "Account"

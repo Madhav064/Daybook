@@ -58,6 +58,8 @@ export const live = new LiveLink({
   onChange: () => void sync.syncNow(),
   onRemoved: () => void sync.syncNow(),
 });
+// A key the server no longer accepts can't open a live link either; stop retrying.
+sync.subscribe(() => sync.unauthorized && live.stop());
 
 /** The phone's model as its device name, e.g. "Pixel 8". */
 export function deviceName(): string {

@@ -56,6 +56,8 @@ export default {
         );
       }
       if (path === '/health') return json({ ok: true });
+      // A stable address for the privacy policy (app stores ask for one).
+      if (path === '/privacy') return Response.redirect('https://github.com/Madhav064/Daybook/blob/main/PRIVACY.md', 302);
 
       // Claude connector: the account and its key are in the link itself.
       if (path.startsWith('/mcp/')) {

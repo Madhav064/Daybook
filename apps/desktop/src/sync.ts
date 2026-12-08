@@ -31,6 +31,8 @@ export const live = new LiveLink({
   // Removed from another device: the next sync shows "not connected any more".
   onRemoved: () => void sync.syncNow(),
 });
+// A key the server no longer accepts can't open a live link either; stop retrying.
+sync.subscribe(() => sync.unauthorized && live.stop());
 
 /**
  * Switches this laptop to a new sync config (or none). A different account

@@ -43,6 +43,11 @@ export function isAccountToken(token: string): boolean {
   return /^[A-Za-z0-9_-]{8,64}\.[A-Za-z0-9_-]{8,64}\.[A-Za-z0-9_-]{8,64}$/.test(token.trim());
 }
 
+/** This device's id, the middle part of its token (null for an older shared key). */
+export function deviceIdOf(token: string): string | null {
+  return isAccountToken(token) ? token.trim().split('.')[1] : null;
+}
+
 const base = (url: string) => url.trim().replace(/\/+$/, '');
 
 export class CloudApi {
@@ -135,6 +140,27 @@ export function encodePairing(server: string, ticket: string): string {
   return PAIR_PREFIX + JSON.stringify({ s: base(server), t: ticket });
 }
 
+/**
+ * A scanned code decides where this device sends its calendar, so it must name
+ * an https server. Plain http is only allowed for this computer or the local
+ * network (development and home servers).
+ */
+export function safeCodeServer(url: string): boolean {
+  if (!validServerUrl(url)) return false;
+  const u = new URL(url.trim());
+  if (u.protocol === 'https:') return true;
+  const h = u.hostname.replace(/^\[|\]$/g, '');
+  return (
+    h === 'localhost' ||
+    h === '::1' ||
+    h.endsWith('.local') ||
+    /^127\./.test(h) ||
+    /^10\./.test(h) ||
+    /^192\.168\./.test(h) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+  );
+}
+
 export type ScannedCode =
   | { kind: 'pair'; server: string; ticket: string }
   | { kind: 'key'; config: SyncConfig };
@@ -147,7 +173,7 @@ export function decodeCode(text: string): ScannedCode | null {
     const end = rest.indexOf('}');
     try {
       const p = end < 0 ? null : JSON.parse(rest.slice(0, end + 1));
-      if (p && typeof p.s === 'string' && typeof p.t === 'string' && validServerUrl(p.s) && /^[A-Za-z0-9_.-]{8,200}$/.test(p.t)) {
+      if (p && typeof p.s === 'string' && typeof p.t === 'string' && safeCodeServer(p.s) && /^[A-Za-z0-9_.-]{8,200}$/.test(p.t)) {
         return { kind: 'pair', server: base(p.s), ticket: p.t };
       }
     } catch {

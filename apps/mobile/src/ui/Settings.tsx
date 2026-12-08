@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, Switch, TextInput, View } from 'react-nat
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Notifications from 'expo-notifications';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CloudError, decodeCode, isAccountToken, type CloudAccount, type SyncConfig } from '@daybook/core';
+import { CloudError, decodeCode, deviceIdOf, isAccountToken, type CloudAccount, type SyncConfig } from '@daybook/core';
 import { cloud, deviceName, loadSyncConfig, saveThemePref, switchSyncConfig, sync, useSync } from '../store';
 import { ensureExactAlarms, getExactReminders, rescheduleReminders, setExactReminders, setupNotifications } from '../reminders';
 import { updateWidgets } from '../widget/handler';
@@ -322,7 +322,7 @@ function AccountPart({ cfg, onLeave }: { cfg: SyncConfig; onLeave: () => Promise
         onPress={() =>
           twice('leave', async () => {
             try {
-              if (info) await cloud.removeDevice(cfg, info.deviceId);
+              await cloud.removeDevice(cfg, deviceIdOf(cfg.token) ?? '');
             } catch (e) {
               if (!(e instanceof CloudError && e.status === 401)) throw e;
             }
