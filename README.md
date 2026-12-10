@@ -138,7 +138,7 @@ npm run dev            # open the laptop app in a browser (http://localhost:1420
 npm run tauri build    # build the Windows installer
 ```
 
-**Microsoft Store package (MSIX):** `scripts/msix.ps1 -DevCert` builds a test package you can install on your own PC. For the Store, pass the identity from Partner Center instead (see the script).
+**Microsoft Store package (MSIX):** `scripts/msix.ps1` builds the package to upload to Partner Center (unsigned; the Store signs it). `scripts/msix.ps1 -DevCert` builds a test version under a separate name that you can install on your own PC.
 
 **Phone app** (from `apps/mobile`):
 

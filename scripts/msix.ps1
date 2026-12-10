@@ -10,26 +10,31 @@
   3. Packs it with makeappx (Windows SDK) into
        dist/msix/<version>/Daybook-<version>-x64.msix
 
-  For the Store, pass the three values Partner Center shows under
-  Product management > Product identity, and upload the MSIX unsigned: the
-  Store signs it.
+  By default it uses the Store identity of "Daybook Calendar" (Partner Center:
+  Product management > Product identity) and is left unsigned: upload it to
+  Partner Center, which signs it.
 
-  To try the package on this PC first, add -DevCert. That signs it with a
-  self-signed certificate whose subject is -Publisher (made once and kept in
-  dist/msix/devcert.pfx). Windows installs it only after you trust that
-  certificate once (the script prints the command, which needs admin).
+  To try a package on this PC first, add -DevCert. It then gets a separate
+  test identity (Daybook.Test, "CN=Daybook Test") so it never clashes with
+  the Store version, and is signed with a self-signed certificate for that
+  name (made once, kept in dist/msix/devcert.pfx). Windows installs it only
+  after you trust that certificate once (the script prints the command,
+  which needs admin).
 
 .EXAMPLE
   # A test package for this PC
   powershell -ExecutionPolicy Bypass -File scripts/msix.ps1 -DevCert
 .EXAMPLE
   # The Store package
-  powershell -ExecutionPolicy Bypass -File scripts/msix.ps1 -IdentityName 12345Name.Daybook -Publisher "CN=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" -PublisherDisplayName "Your Name"
+  powershell -ExecutionPolicy Bypass -File scripts/msix.ps1
 #>
 param(
-  [string]$IdentityName = 'Daybook.Test',
-  [string]$Publisher = 'CN=Daybook Test',
-  [string]$PublisherDisplayName = 'Daybook',
+  # The Store identity from Partner Center (Product management > Product identity)
+  [string]$IdentityName = 'MadhavRaj.DaybookCalendar',
+  [string]$Publisher = 'CN=C8338D7F-B8BD-43ED-BBBA-9255A8389884',
+  [string]$PublisherDisplayName = 'Madhav Raj',
+  # The name reserved in Partner Center; shown in Start and the Store
+  [string]$DisplayName = 'Daybook Calendar',
   [switch]$DevCert,       # sign with a self-signed certificate, to install on this PC
   [switch]$SkipBuild,     # reuse the daybook.exe already built
   [switch]$AllowDirty     # build with uncommitted changes (not for the Store)
@@ -51,8 +56,9 @@ $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).versi
 if ($version -notmatch '^\d+\.\d+\.\d+$') { Fail "version '$version' isn't major.minor.patch." }
 $msixVersion = "$version.0"   # MSIX wants four parts; the Store needs the last one to be 0
 $store = -not $DevCert
-if ($store -and $Publisher -eq 'CN=Daybook Test') {
-  Fail 'for the Store, pass -IdentityName, -Publisher and -PublisherDisplayName from Partner Center (or -DevCert for a test package).'
+if ($DevCert) {
+  # A test package must not take the Store identity: that one is signed by the Store only.
+  $IdentityName = 'Daybook.Test'; $Publisher = 'CN=Daybook Test'; $PublisherDisplayName = 'Daybook (test)'; $DisplayName = 'Daybook (test)'
 }
 $dirty = git status --porcelain --untracked-files=no
 if ($store -and $dirty -and -not $AllowDirty) { Fail "there are uncommitted changes. Commit them first so the package matches a commit:`n$dirty" }
@@ -64,7 +70,7 @@ if (-not $sdk) { Fail "makeappx.exe not found. Install the Windows SDK (winget i
 $makeappx = Join-Path $sdk.FullName 'x64\makeappx.exe'
 $makepri = Join-Path $sdk.FullName 'x64\makepri.exe'
 $signtool = Join-Path $sdk.FullName 'x64\signtool.exe'
-Write-Host "  Daybook $version (package $msixVersion), $IdentityName, $Publisher"
+Write-Host "  $DisplayName $version (package $msixVersion), $IdentityName, $Publisher"
 Write-Host "  Windows SDK $($sdk.Name)"
 
 # ---- 1. daybook.exe ---------------------------------------------------------
@@ -84,7 +90,7 @@ New-Item -ItemType Directory -Force (Join-Path $layout 'Assets') | Out-Null
 Copy-Item $exe $layout
 
 $manifest = Get-Content apps/desktop/msix/AppxManifest.xml -Raw
-$values = @{ IdentityName = $IdentityName; Publisher = $Publisher; PublisherDisplayName = $PublisherDisplayName; Version = $msixVersion }
+$values = @{ IdentityName = $IdentityName; Publisher = $Publisher; PublisherDisplayName = $PublisherDisplayName; DisplayName = $DisplayName; Version = $msixVersion }
 foreach ($k in $values.Keys) { $manifest = $manifest.Replace("{{$k}}", [Security.SecurityElement]::Escape($values[$k])) }
 if ($manifest -match '\{\{\w+\}\}') { Fail 'a {{value}} in AppxManifest.xml was not filled in.' }
 [IO.File]::WriteAllText((Join-Path $layout 'AppxManifest.xml'), $manifest, (New-Object Text.UTF8Encoding $false))
