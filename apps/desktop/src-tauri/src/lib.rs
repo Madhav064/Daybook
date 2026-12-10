@@ -1,5 +1,6 @@
 mod db;
 mod desktop_pin;
+mod packaged;
 
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
@@ -15,6 +16,25 @@ fn show_main(app: &AppHandle) {
         let _ = w.show();
         let _ = w.set_focus();
     }
+}
+
+/// Whether Daybook starts when you sign in to Windows.
+fn autostart_enabled(app: &AppHandle) -> bool {
+    if packaged::is_packaged() {
+        packaged::startup_enabled()
+    } else {
+        app.autolaunch().is_enabled().unwrap_or(false)
+    }
+}
+
+/// Turns "start with Windows" on or off and returns whether it's on now.
+fn set_autostart(app: &AppHandle, on: bool) -> bool {
+    if packaged::is_packaged() {
+        return packaged::set_startup(on);
+    }
+    let al = app.autolaunch();
+    let _ = if on { al.enable() } else { al.disable() };
+    al.is_enabled().unwrap_or(on)
 }
 
 fn create_widget(app: &AppHandle) -> tauri::Result<()> {
@@ -49,7 +69,7 @@ fn create_widget(app: &AppHandle) -> tauri::Result<()> {
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Daybook", true, None::<&str>)?;
     let widget = CheckMenuItem::with_id(app, "widget", "Show desktop widget", true, true, None::<&str>)?;
-    let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
+    let autostart_on = autostart_enabled(app);
     let autostart =
         CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, autostart_on, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Daybook", true, None::<&str>)?;
@@ -78,10 +98,8 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 }
             }
             "autostart" => {
-                let al = app.autolaunch();
-                let on = al.is_enabled().unwrap_or(false);
-                let _ = if on { al.disable() } else { al.enable() };
-                let _ = autostart_item.set_checked(al.is_enabled().unwrap_or(!on));
+                let on = set_autostart(app, !autostart_enabled(app));
+                let _ = autostart_item.set_checked(on);
             }
             "quit" => app.exit(0),
             _ => {}
@@ -99,9 +117,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 /// every later start re-point it at this exe, so moving or reinstalling Daybook
 /// never leaves a startup entry aimed at a file that isn't there. (That rewrite
 /// also replaces older entries that still pass `--background`.)
-/// (Not in dev builds: those need the dev server running.)
+/// (Not in dev builds: those need the dev server running. Not in the Store
+/// package either: its startup task is on from the first launch, see
+/// msix/AppxManifest.xml.)
 fn sync_autostart(app: &AppHandle) {
-    if cfg!(debug_assertions) {
+    if cfg!(debug_assertions) || packaged::is_packaged() {
         return;
     }
     let al = app.autolaunch();
@@ -142,7 +162,7 @@ pub fn run() {
         // The windows don't open daybook.db themselves: `db::open_db` opens it
         // once, checks it, and registers that one connection with the plugin.
         .plugin(tauri_plugin_sql::Builder::default().build())
-        .invoke_handler(tauri::generate_handler![db::open_db])
+        .invoke_handler(tauri::generate_handler![db::open_db, packaged::notify])
         .plugin(tauri_plugin_notification::init())
         // The startup entry has no arguments: signing in opens Daybook like a normal launch.
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))

@@ -29,8 +29,9 @@ async function show(r: DueReminder): Promise<void> {
         ? `Starting now · ${when}`
         : `${describeLead(r.minutesBefore).replace(' before', '')} · ${when}`;
   if (isTauri) {
-    const n = await import('@tauri-apps/plugin-notification');
-    n.sendNotification({ title: item.title || 'Untitled', body });
+    // Through Rust, so the Store (MSIX) build can send it under its own app ID.
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('notify', { title: item.title || 'Untitled', body });
   } else {
     new Notification(item.title || 'Untitled', { body, tag: r.id });
   }
@@ -50,7 +51,7 @@ export function startReminderLoop(): () => void {
     const from = new Date(Math.max(stored || 0, now.getTime() - CATCH_UP_MS));
     localStorage.setItem(LAST_CHECK_KEY, String(now.getTime()));
     if (!granted) return;
-    for (const r of dueReminders(repo.all(), from, now)) void show(r);
+    for (const r of dueReminders(repo.all(), from, now)) void show(r).catch((e) => console.warn('reminder not shown', e));
   };
 
   tick();
