@@ -6,7 +6,7 @@ import { onWidgetChange } from './bridge';
 const KEY = 'daybook.sync';
 const EVERY_MS = 60_000;
 /** With a live connection the server tells us about changes, so a slow check-in is enough. */
-const EVERY_MS_LIVE = 10 * 60_000;
+const EVERY_MS_LIVE = 60 * 60_000;
 const AFTER_EDIT_MS = 1_500;
 
 export function loadSyncConfig(): SyncConfig | null {
