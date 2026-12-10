@@ -10,10 +10,10 @@ https://github.com/user-attachments/assets/9f6a136e-c046-49ab-9923-c92817073f79
 
 ## Download
 
-Get the latest version from the **[Releases page](https://github.com/Madhav064/Daybook/releases/latest)**:
-
-- 🖥️ **Windows 10/11:** [`Daybook-…-windows-x64-setup.exe`](https://github.com/Madhav064/Daybook/releases/latest). Run it. If Windows says "Windows protected your PC", click **More info → Run anyway**.
-- 📱 **Android:** [`Daybook-…-android.apk`](https://github.com/Madhav064/Daybook/releases/latest). Open it on your phone and allow installing from your browser or Files app.
+- 🖥️ **Windows 10/11:** **[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9NV2RZ31BTSV)**. It installs in one click and keeps itself up to date.
+  Prefer an installer? [`Daybook-…-windows-x64-setup.exe`](https://github.com/Madhav064/Daybook/releases/latest) is on the Releases page. If Windows says "Windows protected your PC", click **More info → Run anyway**.
+  Switching from the installer to the Store? Uninstall the old one in *Settings → Apps* first. Your calendar stays on your PC and the Store version picks it up.
+- 📱 **Android:** [`Daybook-…-android.apk`](https://github.com/Madhav064/Daybook/releases/latest) from the **[Releases page](https://github.com/Madhav064/Daybook/releases/latest)**. Open it on your phone and allow installing from your browser or Files app.
 
 Both apps share one version number, and each release has both files. Coming from Android 0.1.x? Uninstall the old app once first (it was signed with a different key).
 
