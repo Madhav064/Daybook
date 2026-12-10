@@ -173,7 +173,7 @@ Run `npm run dev` for a local server, then `SYNC_URL=http://localhost:8787 npm t
 - [x] Video demo
 - [x] Edit a single occurrence of a repeating event
 - [x] One-scan sync with live updates (Daybook Cloud)
-- [ ] Microsoft Store listing
+- [x] Microsoft Store listing
 - [ ] Import from Google Calendar
 
 ---
