@@ -31,7 +31,7 @@ const HTML = /* html */ `<!doctype html>
 <meta property="og:image" content="${RAW}/social-preview.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="light">
 <style>
   :root {
     --bg: #f8f7f4; --surface: #fdfcfa; --sunken: #f1efea;
@@ -40,14 +40,6 @@ const HTML = /* html */ `<!doctype html>
     --shadow: 0 1px 2px rgba(27,26,23,.04), 0 8px 24px rgba(27,26,23,.08), 0 24px 64px rgba(27,26,23,.1);
     --serif: 'Instrument Serif', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
     --sans: 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #131312; --surface: #191917; --sunken: #1f1f1d;
-      --ink: #ecebe6; --ink-2: #a8a59d; --ink-3: #6f6c66;
-      --line: #262624; --accent: #ea6a35; --accent-ink: #160c06;
-      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 40px rgba(0,0,0,.45);
-    }
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -87,7 +79,6 @@ const HTML = /* html */ `<!doctype html>
   .steps strong { color: var(--ink); }
 
   .phones { display: flex; gap: 20px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
-  @media (prefers-color-scheme: dark) { .light-only { display: none; } }
   .phones img { width: 240px; border-radius: 16px; box-shadow: var(--shadow); border: 1px solid var(--line); }
 
   .claude { text-align: center; max-width: 40em; margin: 0 auto; color: var(--ink-2); }
@@ -114,10 +105,7 @@ const HTML = /* html */ `<!doctype html>
         <a class="btn" href="${RELEASES}">Download for Android</a>
       </div>
       <p class="fine">Windows 10/11 and 64-bit Android phones. No account, no password.<br>Windows may say "Windows protected your PC": click <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="${RAW}/screenshots/desktop-week-dark.png">
-        <img class="shot" src="${RAW}/screenshots/desktop-week-light.png" width="2880" height="1800" alt="Daybook on Windows, showing a week of events and tasks">
-      </picture>
+      <img class="shot" src="${RAW}/screenshots/desktop-week-light.png" width="2880" height="1800" alt="Daybook on Windows, showing a week of events and tasks">
     </div>
 
     <section id="features">
@@ -143,11 +131,8 @@ const HTML = /* html */ `<!doctype html>
 
     <section>
       <div class="phones">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="${RAW}/screenshots/phone-day-dark.png">
-          <img src="${RAW}/screenshots/phone-day-light.png" width="1080" height="2230" alt="Daybook on Android, showing today's events" loading="lazy">
-        </picture>
-        <img class="light-only" src="${RAW}/screenshots/phone-tasks-light.png" width="1080" height="2230" alt="Tasks on Android" loading="lazy">
+        <img src="${RAW}/screenshots/phone-day-light.png" width="1080" height="2230" alt="Daybook on Android, showing today's events" loading="lazy">
+        <img src="${RAW}/screenshots/phone-tasks-light.png" width="1080" height="2230" alt="Tasks on Android" loading="lazy">
       </div>
     </section>
 
