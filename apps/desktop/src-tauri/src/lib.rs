@@ -116,8 +116,26 @@ fn sync_autostart(app: &AppHandle) {
     }
 }
 
+/// Dev builds (`tauri dev`) get their own identifier, so they keep their own
+/// daybook.db, WebView storage (sync key included) and single-instance lock.
+/// With the same identifier a dev build opened the installed app's database
+/// and sync settings: two apps writing one file, and a sync position left over
+/// from whichever account the other one used.
+fn dev_identity(context: &mut tauri::Context<tauri::Wry>) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let config = context.config_mut();
+    config.identifier = format!("{}.dev", config.identifier);
+    for window in &mut config.app.windows {
+        window.title = format!("{} (dev)", window.title);
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    dev_identity(&mut context);
     tauri::Builder::default()
         // Opening Daybook again just brings the existing window forward.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
@@ -152,6 +170,6 @@ pub fn run() {
                 }
             }
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running Daybook");
 }
