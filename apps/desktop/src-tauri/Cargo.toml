@@ -43,4 +43,7 @@ lto = true
 codegen-units = 1
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Accessibility", "Win32_UI_Shell"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Accessibility", "Win32_UI_Shell", "Win32_Storage_Packaging_Appx", "ApplicationModel", "Foundation"] }
+# Notifications in the Store (MSIX) package, under the package's own app ID (src/packaged.rs).
+# The notification plugin already uses this crate.
+tauri-winrt-notification = "0.8"
