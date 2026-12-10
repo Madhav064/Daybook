@@ -21,6 +21,7 @@
  * "(device)" means `Authorization: Bearer <accountId>.<deviceId>.<secret>`.
  * POST /sync is kept as an alias of /v1/sync for older app versions.
  */
+import { landingPage } from './landing';
 import type { Account, Reply } from './account';
 import type { Limiter } from './limiter';
 import { hash, parseAccountSecret, parseDeviceToken, randomId, type DeviceToken } from './util';
@@ -48,13 +49,7 @@ export default {
     const path = url.pathname.replace(/\/+$/, '') || '/';
 
     try {
-      if (path === '/') {
-        return cors(
-          new Response('Daybook sync service. https://github.com/Madhav064/Daybook\n', {
-            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-          }),
-        );
-      }
+      if (path === '/') return landingPage();
       if (path === '/health') return json({ ok: true });
       // A stable address for the privacy policy (app stores ask for one).
       if (path === '/privacy') return Response.redirect('https://github.com/Madhav064/Daybook/blob/main/PRIVACY.md', 302);
