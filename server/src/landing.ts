@@ -6,6 +6,7 @@
 const REPO = 'https://github.com/Madhav064/Daybook';
 const RAW = 'https://raw.githubusercontent.com/Madhav064/Daybook/main/docs';
 const RELEASES = `${REPO}/releases/latest`;
+const STORE = 'https://apps.microsoft.com/detail/9NV2RZ31BTSV';
 
 export function landingPage(): Response {
   return new Response(HTML, {
@@ -101,10 +102,10 @@ const HTML = /* html */ `<!doctype html>
       <h1>A calm calendar for your laptop and <em>your phone</em></h1>
       <p class="lede">Daybook works offline, syncs between your devices in about a second, lives on your desktop and home screen, and you can just tell Claude to add things. Free and open source.</p>
       <div class="buttons">
-        <a class="btn primary" href="${RELEASES}">Download for Windows</a>
+        <a class="btn primary" href="${STORE}">Get it from Microsoft Store</a>
         <a class="btn" href="${RELEASES}">Download for Android</a>
       </div>
-      <p class="fine">Windows 10/11 and 64-bit Android phones. No account, no password.<br>Windows may say "Windows protected your PC": click <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+      <p class="fine">Windows 10/11 and 64-bit Android phones. No account, no password.<br>Prefer a Windows installer? <a href="${RELEASES}">Download it from GitHub</a>.</p>
       <img class="shot" src="${RAW}/screenshots/desktop-week-light.png" width="2880" height="1800" alt="Daybook on Windows, showing a week of events and tasks">
     </div>
 
