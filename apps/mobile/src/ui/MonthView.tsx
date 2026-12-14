@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { addDays, addMonths, expand, isDone, startOfMonth, startOfWeek, toDateKey } from '@daybook/core';
+import { addDays, addMonths, expand, isDone, occursOn, startOfMonth, startOfWeek, toDateKey } from '@daybook/core';
 import { repo, useRepo } from '../store';
 import { usePalette } from '../theme';
 import { T } from './parts';
@@ -16,11 +16,10 @@ export function MonthView({ day, onPickDay }: { day: Date; onPickDay: (d: Date) 
 
   // Up to three calendar colours per day.
   const dots = new Map<string, string[]>();
-  for (const o of expand(repo.all(), days[0], addDays(days[41], 1))) {
-    const list = dots.get(o.date) ?? [];
-    const c = repo.calendar(o.item.calendarId).color;
-    if (list.length < 3 && !isDone(o.item, o.date)) list.push(c);
-    dots.set(o.date, list);
+  const occs = expand(repo.all(), days[0], addDays(days[41], 1)).filter((o) => !isDone(o.item, o.date));
+  for (const d of days) {
+    const shown = occs.filter((o) => occursOn(o, d)).slice(0, 3);
+    dots.set(toDateKey(d), shown.map((o) => repo.calendar(o.item.calendarId).color));
   }
 
   return (

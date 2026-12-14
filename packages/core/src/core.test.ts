@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeSetup, dueReminders, encodeSetup, expand, isDone, isOverdue, listOccurrence, occurrenceTimes, parseLocal, Repo, shiftSeries, toDateKey, toWallClock, validServerUrl, type Item, type StorageAdapter } from './index';
+import { addDays, decodeSetup, dueReminders, encodeSetup, expand, isDone, isOverdue, listOccurrence, occurrenceTimes, occursOn, parseLocal, Repo, shiftSeries, toDateKey, toWallClock, validServerUrl, type Item, type StorageAdapter } from './index';
 
 const base = (over: Partial<Item>): Item => ({
   id: 'x',
@@ -53,6 +53,19 @@ describe('recurrence', () => {
   it('old daily series still shows years later', () => {
     const it = base({ start: '2000-01-01T08:00', end: '2000-01-01T08:30', rrule: { freq: 'daily', interval: 1 } });
     expect(dates([it], '2026-03-10', '2026-03-12')).toEqual(['2026-03-10', '2026-03-11']);
+  });
+
+  it('lists an occurrence on every day it covers', () => {
+    const on = (it: Item) => {
+      const occs = expand([it], parseLocal('2026-01-01'), parseLocal('2026-02-01'));
+      const days = Array.from({ length: 7 }, (_, i) => addDays(parseLocal('2026-01-05'), i));
+      return days.filter((d) => occs.some((o) => occursOn(o, d))).map(toDateKey);
+    };
+    expect(on(base({ start: '2026-01-09T20:00', end: '2026-01-11T10:00' }))).toEqual(['2026-01-09', '2026-01-10', '2026-01-11']);
+    // Ending exactly at midnight does not spill onto the next day.
+    expect(on(base({ start: '2026-01-09T20:00', end: '2026-01-10T00:00' }))).toEqual(['2026-01-09']);
+    expect(on(base({ start: '2026-01-09', end: '2026-01-11', allDay: true }))).toEqual(['2026-01-09', '2026-01-10']);
+    expect(on(base({ kind: 'task', start: '2026-01-09', end: '2026-01-09', allDay: true }))).toEqual(['2026-01-09']);
   });
 
   it('multi-day all-day event overlaps later days', () => {

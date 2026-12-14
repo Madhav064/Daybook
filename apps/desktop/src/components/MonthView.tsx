@@ -1,4 +1,4 @@
-import { addDays, expand, isDone, startOfMonth, startOfWeek, toDateKey, type Occurrence } from '@daybook/core';
+import { addDays, expand, isDone, occursOn, startOfMonth, startOfWeek, toDateKey, type Occurrence } from '@daybook/core';
 import { fmtTime, fmtWeekday, repo, useRepo } from '../store';
 import { Check } from './Sidebar';
 
@@ -22,12 +22,6 @@ export function MonthView({ cursor, hidden, onOpen, onNew, onShowDay }: Props) {
   );
   const today = toDateKey(new Date());
 
-  const forDay = (d: Date): Occurrence[] => {
-    const key = toDateKey(d);
-    const next = addDays(d, 1);
-    return occs.filter((o) => (o.allDay && o.item.kind !== 'task' ? o.start < next && o.end > d : o.date === key));
-  };
-
   return (
     <div className="month">
       <div className="month-dows">
@@ -38,7 +32,7 @@ export function MonthView({ cursor, hidden, onOpen, onNew, onShowDay }: Props) {
       <div className="month-grid">
         {days.map((d) => {
           const key = toDateKey(d);
-          const list = forDay(d);
+          const list = occs.filter((o) => occursOn(o, d));
           const extra = list.length - MAX_VISIBLE;
           return (
             <div
@@ -53,7 +47,7 @@ export function MonthView({ cursor, hidden, onOpen, onNew, onShowDay }: Props) {
               </button>
               <div className="month-items">
                 {list.slice(0, extra > 0 ? MAX_VISIBLE - 1 : MAX_VISIBLE).map((o) => (
-                  <MonthItem key={o.key} occ={o} onOpen={onOpen} />
+                  <MonthItem key={o.key} occ={o} day={key} onOpen={onOpen} />
                 ))}
                 {extra > 0 && (
                   <button className="month-more" onClick={() => onShowDay(d)}>
@@ -69,7 +63,7 @@ export function MonthView({ cursor, hidden, onOpen, onNew, onShowDay }: Props) {
   );
 }
 
-function MonthItem({ occ, onOpen }: { occ: Occurrence; onOpen: (id: string, date: string) => void }) {
+function MonthItem({ occ, day, onOpen }: { occ: Occurrence; day: string; onOpen: (id: string, date: string) => void }) {
   const cal = repo.calendar(occ.item.calendarId);
   const style = { '--c': cal.color } as React.CSSProperties;
   const open = () => onOpen(occ.item.id, occ.date);
@@ -93,7 +87,8 @@ function MonthItem({ occ, onOpen }: { occ: Occurrence; onOpen: (id: string, date
     <div className="m-item is-timed" style={style} onClick={open} role="button" tabIndex={0}>
       <span className="m-dot" />
       <span className="m-title">{occ.item.title || 'Untitled'}</span>
-      <span className="m-time">{fmtTime(occ.start)}</span>
+      {/* The start time only makes sense on the day it starts. */}
+      {occ.date === day && <span className="m-time">{fmtTime(occ.start)}</span>}
     </div>
   );
 }
