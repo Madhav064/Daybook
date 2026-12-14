@@ -5,6 +5,7 @@ import {
   describeLead,
   describeRecurrence,
   diffDays,
+  moveWeekday,
   occurrenceTimes,
   parseLocal,
   shiftSeries,
@@ -146,6 +147,8 @@ export function Editor({ state, onClose }: { state: EditorState; onClose: () => 
     // Move the end date along with the start date.
     const shift = diffDays(parseLocal(date), parseLocal(v));
     setEndDate(toDateKey(addDays(parseLocal(endDate), shift)));
+    // A saved series keeps its rule here; saving moves its weekdays if the whole series moves.
+    if (JSON.stringify(rule) !== JSON.stringify(existing?.rrule ?? null)) setRule(moveWeekday(rule, parseLocal(date), parseLocal(v)));
     setDate(v);
   };
 

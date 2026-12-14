@@ -7,6 +7,7 @@ import {
   addMinutes,
   DEFAULT_LEAD_MIN,
   describeLead,
+  moveWeekday,
   occurrenceTimes,
   parseLocal,
   shiftSeries,
@@ -84,6 +85,8 @@ export function Editor({ state, onClose }: { state: EditorState; onClose: () => 
           // Keep the same length when moving the start.
           const len = end.getTime() - start.getTime();
           setStart(next);
+          // A saved series keeps its rule here; saving moves its weekdays if the whole series moves.
+          if (JSON.stringify(rule) !== JSON.stringify(existing?.rrule ?? null)) setRule(moveWeekday(rule, start, next));
           setEnd(new Date(next.getTime() + Math.max(len, 0)));
         } else setEnd(next);
       },
