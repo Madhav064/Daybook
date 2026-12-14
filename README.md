@@ -6,6 +6,8 @@ Daybook keeps your whole calendar on your own devices, so it opens instantly and
 
 https://github.com/user-attachments/assets/9f6a136e-c046-49ab-9923-c92817073f79
 
+▶️ **[Watch the demo on YouTube](https://youtu.be/BZPmlYLTYJU)**
+
 ---
 
 ## Download
