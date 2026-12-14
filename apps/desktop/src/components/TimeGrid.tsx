@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { addDays, addMinutes, expand, isDone, toDateKey, type Occurrence } from '@daybook/core';
 import { fmtHour, fmtTime, fmtWeekday, repo, useRepo } from '../store';
+import { onActivate } from '../keyboard';
 import { Check } from './Sidebar';
 
 const HOUR = 52; // px per hour
@@ -201,11 +202,13 @@ function DayColumn({
 function Chip({ occ, onOpen }: { occ: Occurrence; onOpen: (id: string, date: string) => void }) {
   const cal = repo.calendar(occ.item.calendarId);
   const isTask = occ.item.kind === 'task';
+  const open = () => onOpen(occ.item.id, occ.date);
   return (
     <div
       className={`chip ${isTask ? 'is-task' : ''} ${isDone(occ.item, occ.date) ? 'is-done' : ''}`}
       style={{ '--c': cal.color } as React.CSSProperties}
-      onClick={() => onOpen(occ.item.id, occ.date)}
+      onClick={open}
+      onKeyDown={onActivate(open)}
       role="button"
       tabIndex={0}
     >

@@ -1,5 +1,6 @@
 import { addDays, expand, isDone, occursOn, startOfMonth, startOfWeek, toDateKey, type Occurrence } from '@daybook/core';
 import { fmtTime, fmtWeekday, repo, useRepo } from '../store';
+import { onActivate } from '../keyboard';
 import { Check } from './Sidebar';
 
 const MAX_VISIBLE = 3;
@@ -70,7 +71,7 @@ function MonthItem({ occ, day, onOpen }: { occ: Occurrence; day: string; onOpen:
 
   if (occ.item.kind === 'task') {
     return (
-      <div className={`m-item is-task ${isDone(occ.item, occ.date) ? 'is-done' : ''}`} style={style} onClick={open} role="button" tabIndex={0}>
+      <div className={`m-item is-task ${isDone(occ.item, occ.date) ? 'is-done' : ''}`} style={style} onClick={open} onKeyDown={onActivate(open)} role="button" tabIndex={0}>
         <Check checked={isDone(occ.item, occ.date)} onChange={() => repo.toggleDone(occ.item.id, occ.date)} color={cal.color} />
         <span className="m-title">{occ.item.title}</span>
       </div>
@@ -78,13 +79,13 @@ function MonthItem({ occ, day, onOpen }: { occ: Occurrence; day: string; onOpen:
   }
   if (occ.allDay) {
     return (
-      <div className="m-item is-allday" style={style} onClick={open} role="button" tabIndex={0}>
+      <div className="m-item is-allday" style={style} onClick={open} onKeyDown={onActivate(open)} role="button" tabIndex={0}>
         <span className="m-title">{occ.item.title || 'Untitled'}</span>
       </div>
     );
   }
   return (
-    <div className="m-item is-timed" style={style} onClick={open} role="button" tabIndex={0}>
+    <div className="m-item is-timed" style={style} onClick={open} onKeyDown={onActivate(open)} role="button" tabIndex={0}>
       <span className="m-dot" />
       <span className="m-title">{occ.item.title || 'Untitled'}</span>
       {/* The start time only makes sense on the day it starts. */}
