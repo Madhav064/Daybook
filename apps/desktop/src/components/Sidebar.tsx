@@ -34,7 +34,7 @@ export function Sidebar({ cursor, onPick, hidden, onToggleCalendar, onOpen }: Pr
         <span className="brand-mark" aria-hidden />
         Daybook
       </div>
-      <MiniMonth cursor={cursor} onPick={onPick} />
+      <MiniMonth cursor={cursor} onPick={onPick} hidden={hidden} />
       <Tasks onOpen={onOpen} />
       <section className="side-section">
         <h2 className="side-heading">Calendars</h2>
@@ -128,7 +128,7 @@ function ThemeSwitch() {
   );
 }
 
-export function MiniMonth({ cursor, onPick }: { cursor: Date; onPick: (d: Date) => void }) {
+export function MiniMonth({ cursor, onPick, hidden }: { cursor: Date; onPick: (d: Date) => void; hidden: Set<string> }) {
   const [month, setMonth] = useState(() => startOfMonth(cursor));
   // Follow the main view when it moves to another month.
   const cursorMonth = startOfMonth(cursor).getTime();
@@ -144,10 +144,10 @@ export function MiniMonth({ cursor, onPick }: { cursor: Date; onPick: (d: Date) 
   const selected = toDateKey(cursor);
 
   const busy = useMemo(() => {
-    const occs = expand(repo.all(), days[0], addDays(days[41], 1));
+    const occs = expand(repo.all(), days[0], addDays(days[41], 1)).filter((o) => !hidden.has(o.item.calendarId));
     return new Set(days.filter((d) => occs.some((o) => occursOn(o, d))).map(toDateKey));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [month, repo.getVersion()]);
+  }, [month, hidden, repo.getVersion()]);
 
   return (
     <section className="mini">

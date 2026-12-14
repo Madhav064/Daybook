@@ -105,7 +105,7 @@ export function Widget() {
         <div className="w-body">
           {size === 'wide' && (
             <div className="w-month-pane">
-              <MiniMonth cursor={today} onPick={(d) => requestOpen({ type: 'day', date: toDateKey(d) })} />
+              <MiniMonth cursor={today} hidden={hidden} onPick={(d) => requestOpen({ type: 'day', date: toDateKey(d) })} />
             </div>
           )}
           <div className="w-agenda">
