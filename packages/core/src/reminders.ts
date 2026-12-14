@@ -1,6 +1,6 @@
 import type { Item, Occurrence } from './types';
 import { expand } from './recurrence';
-import { addMinutes } from './dates';
+import { addMinutes, startOfDay } from './dates';
 import { isDone } from './tasks';
 
 export interface DueReminder {
@@ -20,7 +20,9 @@ const MAX_LEAD_MIN = 7 * 24 * 60;
 /** Reminders whose fire time falls in (from, to]. */
 export function dueReminders(items: Iterable<Item>, from: Date, to: Date): DueReminder[] {
   const out: DueReminder[] = [];
-  const occs = expand(items, addMinutes(from, -60), addMinutes(to, MAX_LEAD_MIN));
+  // All-day tasks have no length and start at midnight, hours before their
+  // reminder, so look back to the start of the day or they would be missed.
+  const occs = expand(items, startOfDay(from), addMinutes(to, MAX_LEAD_MIN));
   for (const occ of occs) {
     if (isDone(occ.item, occ.date)) continue;
     const start = occ.allDay

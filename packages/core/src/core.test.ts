@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeSetup, dueReminders, encodeSetup, expand, isDone, isOverdue, listOccurrence, occurrenceTimes, parseLocal, Repo, shiftSeries, toDateKey, validServerUrl, type Item, type StorageAdapter } from './index';
+import { decodeSetup, dueReminders, encodeSetup, expand, isDone, isOverdue, listOccurrence, occurrenceTimes, parseLocal, Repo, shiftSeries, toDateKey, toWallClock, validServerUrl, type Item, type StorageAdapter } from './index';
 
 const base = (over: Partial<Item>): Item => ({
   id: 'x',
@@ -69,6 +69,19 @@ describe('reminders', () => {
     expect(ids('2026-01-05T08:45', '2026-01-05T08:55')).toEqual([10]);
     expect(ids('2026-01-05T08:50', '2026-01-05T09:00')).toEqual([0]);
     expect(ids('2026-01-05T09:00', '2026-01-05T09:30')).toEqual([]);
+  });
+
+  it('fires the 9:00 reminder of an all-day task', () => {
+    const task = base({ kind: 'task', start: '2026-01-05', end: '2026-01-05', allDay: true, reminders: [0] });
+    const event = base({ start: '2026-01-05', end: '2026-01-06', allDay: true, reminders: [0] });
+    const at = (item: Item, from: string, to: string) =>
+      dueReminders([item], parseLocal(from), parseLocal(to)).map((r) => toWallClock(r.at));
+    for (const item of [task, event]) {
+      expect(at(item, '2026-01-05T08:59', '2026-01-05T09:00')).toEqual(['2026-01-05T09:00']);
+      // The phone schedules a week ahead, starting from whenever it last ran.
+      expect(at(item, '2026-01-05T07:45', '2026-01-12T08:00')).toEqual(['2026-01-05T09:00']);
+      expect(at(item, '2026-01-05T09:00', '2026-01-05T09:01')).toEqual([]);
+    }
   });
 
   it('skips completed tasks', () => {
