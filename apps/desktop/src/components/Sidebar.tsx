@@ -5,6 +5,7 @@ import {
   expand,
   isDone,
   listOccurrence,
+  occursOn,
   parseLocal,
   startOfDay,
   startOfMonth,
@@ -143,9 +144,8 @@ export function MiniMonth({ cursor, onPick }: { cursor: Date; onPick: (d: Date) 
   const selected = toDateKey(cursor);
 
   const busy = useMemo(() => {
-    const set = new Set<string>();
-    for (const o of expand(repo.all(), days[0], addDays(days[41], 1))) set.add(o.date);
-    return set;
+    const occs = expand(repo.all(), days[0], addDays(days[41], 1));
+    return new Set(days.filter((d) => occs.some((o) => occursOn(o, d))).map(toDateKey));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [month, repo.getVersion()]);
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { addDays, expand, isDone, startOfDay, startOfWeek, toDateKey, type Occurrence } from '@daybook/core';
+import { addDays, expand, isDone, occursOn, startOfDay, startOfWeek, toDateKey, type Occurrence } from '@daybook/core';
 import { fmtTime, repo, useRepo } from '../store';
 import { eventBg, eventInk, mix, usePalette } from '../theme';
 import { Check, T } from './parts';
@@ -18,13 +18,11 @@ export function DayView({ day, onPickDay, onOpen }: Props) {
   const weekStart = startOfWeek(day);
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const weekOccs = expand(repo.all(), week[0], addDays(week[6], 1));
-  const busy = new Set(weekOccs.map((o) => o.date));
+  const busy = new Set(week.filter((d) => weekOccs.some((o) => occursOn(o, d))).map(toDateKey));
 
   const key = toDateKey(day);
   const next = addDays(day, 1);
-  const occs = expand(repo.all(), startOfDay(day), next).filter((o) =>
-    o.allDay && o.item.kind === 'event' ? true : o.date === key,
-  );
+  const occs = expand(repo.all(), startOfDay(day), next);
   const allDay = occs.filter((o) => o.allDay && o.item.kind === 'event');
   const tasks = occs.filter((o) => o.item.kind === 'task');
   const timed = occs.filter((o) => !o.allDay && o.item.kind === 'event');

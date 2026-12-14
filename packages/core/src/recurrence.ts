@@ -126,6 +126,11 @@ export function describeRecurrence(rule: Recurrence | null | undefined, start?: 
   return s;
 }
 
+/** Whether an occurrence should be listed on `day` (a local midnight). Tasks belong to one day only. */
+export function occursOn(o: Occurrence, day: Date): boolean {
+  return o.start < addDays(day, 1) && (o.end > day || o.start >= day);
+}
+
 /** Number of whole days an occurrence spans (1 for single-day). */
 export function spanDays(o: Occurrence): number {
   if (!o.allDay) return Math.max(1, diffDays(o.start, new Date(o.end.getTime() - 1)) + 1);
