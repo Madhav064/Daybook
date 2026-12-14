@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, decodeSetup, dueReminders, encodeSetup, expand, isDone, isOverdue, listOccurrence, occurrenceTimes, occursOn, parseLocal, Repo, shiftSeries, toDateKey, toWallClock, validServerUrl, type Item, type StorageAdapter } from './index';
+import { addDays, decodeSetup, dueReminders, encodeSetup, expand, isDone, isOverdue, listOccurrence, moveWeekday, occurrenceTimes, occursOn, parseLocal, Repo, shiftSeries, toDateKey, toWallClock, validServerUrl, type Item, type StorageAdapter } from './index';
 
 const base = (over: Partial<Item>): Item => ({
   id: 'x',
@@ -38,6 +38,20 @@ describe('recurrence', () => {
   it('every 2 weeks, count limit', () => {
     const it = base({ rrule: { freq: 'weekly', interval: 2, count: 3 } });
     expect(dates([it], '2026-01-01', '2026-06-01')).toEqual(['2026-01-05', '2026-01-19', '2026-02-02']);
+  });
+
+  it('a weekly rule follows its item to another weekday', () => {
+    const mon = parseLocal('2026-01-05');
+    const tue = parseLocal('2026-01-06');
+    const weekly = { freq: 'weekly', interval: 1, byWeekday: [1] } as const;
+    const moved = moveWeekday({ ...weekly, byWeekday: [1] }, mon, tue);
+    expect(moved?.byWeekday).toEqual([2]);
+    expect(dates([base({ start: '2026-01-06T09:00', end: '2026-01-06T10:00', rrule: moved })], '2026-01-05', '2026-01-15')).toEqual(['2026-01-06', '2026-01-13']);
+    // Hand-picked weekdays and other kinds of rule are left alone.
+    expect(moveWeekday({ ...weekly, byWeekday: [1, 3] }, mon, tue)?.byWeekday).toEqual([1, 3]);
+    expect(moveWeekday({ ...weekly, byWeekday: [4] }, mon, tue)?.byWeekday).toEqual([4]);
+    expect(moveWeekday({ freq: 'daily', interval: 1 }, mon, tue)).toEqual({ freq: 'daily', interval: 1 });
+    expect(moveWeekday(null, mon, tue)).toBeNull();
   });
 
   it('monthly clamps day 31', () => {

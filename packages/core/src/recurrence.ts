@@ -101,6 +101,16 @@ function* iterate(base: Date, rule: Recurrence, from: Date, to: Date): Generator
   }
 }
 
+/**
+ * Keeps a weekly rule in step when its item moves to another date: a rule that
+ * repeats only on the old date's weekday moves to the new one. Rules with
+ * several weekdays were picked by hand and stay as they are.
+ */
+export function moveWeekday(rule: Recurrence | null, from: Date, to: Date): Recurrence | null {
+  if (rule?.freq !== 'weekly' || rule.byWeekday?.length !== 1 || rule.byWeekday[0] !== from.getDay()) return rule;
+  return { ...rule, byWeekday: [to.getDay()] };
+}
+
 export function compareOccurrences(a: Occurrence, b: Occurrence): number {
   if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
   const t = a.start.getTime() - b.start.getTime();
